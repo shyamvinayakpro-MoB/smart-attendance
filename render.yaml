@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: smart-attendance-zoho
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: AUTO_SYNC_INTERVAL_MINUTES
+        value: "5"
+      - key: ZOHO_DC
+        value: "com"
+      - key: ZOHO_CLIENT_ID
+        sync: false
+      - key: ZOHO_CLIENT_SECRET
+        sync: false
+      - key: ZOHO_REFRESH_TOKEN
+        sync: false
+      - key: ZOHO_EMPLOYEE_EMAIL
+        sync: false
