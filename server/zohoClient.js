@@ -1,0 +1,615 @@
+import { getConfig, updateConfig } from './configStore.js';
+
+const ZOHO_SCOPES = [
+  'ZOHOPEOPLE.attendance.READ',
+  'ZOHOPEOPLE.leave.READ',
+  'ZOHOPEOPLE.forms.READ',
+  'AaaServer.profile.READ',
+].join(',');
+
+let cachedToken = {
+  accessToken: null,
+  expiresAt: 0,
+  dc: null,
+};
+let inFlightTokenPromise = null;
+let refreshCooldownUntil = 0;
+let tokenRenewTimer = null;
+let lastTokenInvalidError = null;
+
+export function scheduleProactiveTokenRefresh(expiresAtMs) {
+  if (tokenRenewTimer) {
+    clearTimeout(tokenRenewTimer);
+    tokenRenewTimer = null;
+  }
+  const cfg = getConfig();
+  if (!cfg.clientId || !cfg.clientSecret || !cfg.refreshToken || !expiresAtMs) return;
+
+  const delayMs = Math.max(30 * 1000, expiresAtMs - Date.now());
+  tokenRenewTimer = setTimeout(() => {
+    getAccessToken(true).catch((err) => {
+      console.warn('[zohoClient] Proactive token renewal deferred:', err.message);
+    });
+  }, delayMs);
+  if (typeof tokenRenewTimer.unref === 'function') {
+    tokenRenewTimer.unref();
+  }
+}
+
+export function getTokenHealth() {
+  const cfg = getConfig();
+  const expiresAt =
+    cachedToken.dc === cfg.dc && cachedToken.expiresAt
+      ? cachedToken.expiresAt
+      : cfg.accessTokenDc === cfg.dc
+        ? Number(cfg.accessTokenExpiresAt || 0)
+        : 0;
+  const msLeft = Math.max(0, expiresAt - Date.now());
+  return {
+    hasRefreshToken: Boolean(cfg.refreshToken),
+    accessTokenExpiresAt: expiresAt || null,
+    accessTokenMinutesLeft: expiresAt ? Math.ceil(msLeft / 60000) : 0,
+    accessTokenValid: msLeft > 0,
+    requiresReauth: Boolean(lastTokenInvalidError),
+    tokenError: lastTokenInvalidError,
+  };
+}
+
+function getHosts(dc = 'com') {
+  return {
+    accounts: `https://accounts.zoho.${dc}`,
+    people: `https://people.zoho.${dc}`,
+  };
+}
+
+export function buildOAuthAuthorizeUrl(overrideConfig = null) {
+  const cfg = overrideConfig || getConfig();
+  if (!cfg.clientId) {
+    throw new Error('Zoho Client ID is required to start OAuth authorization.');
+  }
+  if (cfg.clientId.includes('@')) {
+    throw new Error(
+      'Client ID cannot be an email address. Enter the OAuth Client ID (starts with "1000.") from https://api-console.zoho.com/.'
+    );
+  }
+  const { accounts } = getHosts(cfg.dc);
+  const params = new URLSearchParams({
+    scope: ZOHO_SCOPES,
+    client_id: cfg.clientId,
+    response_type: 'code',
+    access_type: 'offline',
+    prompt: 'consent',
+    redirect_uri: cfg.redirectUri,
+  });
+  return `${accounts}/oauth/v2/auth?${params.toString()}`;
+}
+
+export async function exchangeAuthorizationCode(code, { includeRedirectUri = true } = {}) {
+  const cfg = getConfig();
+  if (!cfg.clientId || !cfg.clientSecret) {
+    throw new Error('Zoho Client ID and Client Secret must be configured before exchanging code.');
+  }
+
+  const { accounts } = getHosts(cfg.dc);
+  const params = {
+    grant_type: 'authorization_code',
+    client_id: cfg.clientId,
+    client_secret: cfg.clientSecret,
+    code: code.trim(),
+  };
+  if (includeRedirectUri && cfg.redirectUri) {
+    params.redirect_uri = cfg.redirectUri;
+  }
+  const body = new URLSearchParams(params);
+
+  const res = await fetch(`${accounts}/oauth/v2/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+
+  const data = await res.json();
+  if (!res.ok || data.error) {
+    throw new Error(`Zoho OAuth token exchange failed: ${data.error || res.statusText}`);
+  }
+
+  if (data.refresh_token) {
+    updateConfig({ refreshToken: data.refresh_token, mode: 'live' });
+  } else if (data.access_token) {
+    updateConfig({ mode: 'live' });
+  }
+
+  const expiresAt = Date.now() + Math.max(60, Number(data.expires_in || 3600) - 300) * 1000;
+  refreshCooldownUntil = 0;
+  lastTokenInvalidError = null;
+  cachedToken = {
+    accessToken: data.access_token,
+    expiresAt,
+    dc: cfg.dc,
+  };
+  updateConfig({
+    accessToken: data.access_token,
+    accessTokenExpiresAt: expiresAt,
+    accessTokenDc: cfg.dc,
+  });
+  scheduleProactiveTokenRefresh(expiresAt);
+
+  // Auto-detect signed-in Zoho user profile (Email, Display_Name, ZUID)
+  try {
+    const profile = await fetchSignedInUserProfile(data.access_token);
+    if (profile?.Email) {
+      updateConfig({
+        signedInUser: {
+          email: String(profile.Email).toLowerCase(),
+          displayName: profile.Display_Name || `${profile.First_Name || ''} ${profile.Last_Name || ''}`.trim() || profile.Email,
+          zuid: profile.ZUID || null,
+        },
+      });
+    }
+  } catch (err) {
+    console.warn('[zohoClient] Could not fetch Zoho user profile:', err.message);
+  }
+
+  return data;
+}
+
+export async function fetchSignedInUserProfile(explicitToken = null) {
+  const cfg = getConfig();
+  const { accounts } = getHosts(cfg.dc);
+  const token = explicitToken || (await getAccessToken(false));
+  const res = await fetch(`${accounts}/oauth/user/info`, {
+    headers: { Authorization: `Zoho-oauthtoken ${token}`, Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    throw new Error(`Zoho user info error (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function getAccessToken(forceRefresh = false) {
+  const cfg = getConfig();
+  if (!cfg.clientId || !cfg.clientSecret || !cfg.refreshToken) {
+    throw new Error('Zoho OAuth credentials (Client ID, Client Secret, Refresh Token) are incomplete.');
+  }
+
+  if (
+    !forceRefresh &&
+    cachedToken.accessToken &&
+    cachedToken.dc === cfg.dc &&
+    Date.now() < cachedToken.expiresAt
+  ) {
+    return cachedToken.accessToken;
+  }
+
+  // Reuse persisted valid access token across server restarts to avoid Zoho refresh throttling
+  if (
+    !forceRefresh &&
+    cfg.accessToken &&
+    cfg.accessTokenDc === cfg.dc &&
+    Date.now() < Number(cfg.accessTokenExpiresAt || 0)
+  ) {
+    cachedToken = {
+      accessToken: cfg.accessToken,
+      expiresAt: Number(cfg.accessTokenExpiresAt),
+      dc: cfg.dc,
+    };
+    scheduleProactiveTokenRefresh(cachedToken.expiresAt);
+    return cachedToken.accessToken;
+  }
+
+  if (Date.now() < refreshCooldownUntil) {
+    const secsLeft = Math.ceil((refreshCooldownUntil - Date.now()) / 1000);
+    throw new Error(
+      `Zoho token refresh is cooling down after rate-limiting (${secsLeft}s remaining).`
+    );
+  }
+
+  if (inFlightTokenPromise) {
+    return inFlightTokenPromise;
+  }
+
+  inFlightTokenPromise = (async () => {
+    try {
+      const { accounts } = getHosts(cfg.dc);
+      const body = new URLSearchParams({
+        refresh_token: cfg.refreshToken,
+        client_id: cfg.clientId,
+        client_secret: cfg.clientSecret,
+        grant_type: 'refresh_token',
+      });
+
+      const res = await fetch(`${accounts}/oauth/v2/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+      });
+
+      const data = await res.json();
+      if (!res.ok || data.error || !data.access_token) {
+        const msg = data.error_description
+          ? `${data.error || res.statusText}: ${data.error_description}`
+          : data.error || res.statusText;
+        const lowerMsg = String(msg).toLowerCase();
+        if (lowerMsg.includes('too many requests') || String(data.error) === 'Access Denied') {
+          // Back off for 5 minutes so Zoho clears the throttle instead of extending it
+          refreshCooldownUntil = Date.now() + 5 * 60 * 1000;
+        }
+        if (lowerMsg.includes('invalid_code') || lowerMsg.includes('invalid_token') || lowerMsg.includes('invalid_client')) {
+          lastTokenInvalidError = msg;
+        }
+        throw new Error(`Failed to refresh Zoho access token: ${msg}`);
+      }
+
+      refreshCooldownUntil = 0;
+      lastTokenInvalidError = null;
+
+      const expiresAt = Date.now() + Math.max(60, Number(data.expires_in || 3600) - 300) * 1000;
+      cachedToken = {
+        accessToken: data.access_token,
+        expiresAt,
+        dc: cfg.dc,
+      };
+      const patch = {
+        accessToken: data.access_token,
+        accessTokenExpiresAt: expiresAt,
+        accessTokenDc: cfg.dc,
+      };
+      if (data.refresh_token) {
+        patch.refreshToken = data.refresh_token;
+      }
+      updateConfig(patch);
+      scheduleProactiveTokenRefresh(expiresAt);
+
+      return cachedToken.accessToken;
+    } finally {
+      inFlightTokenPromise = null;
+    }
+  })();
+
+  return inFlightTokenPromise;
+}
+
+async function zohoFetch(pathAndQuery, { method = 'GET', retryOnAuth = true } = {}) {
+  const cfg = getConfig();
+  const { people } = getHosts(cfg.dc);
+  const token = await getAccessToken(false);
+
+  const res = await fetch(`${people}${pathAndQuery}`, {
+    method,
+    headers: {
+      Authorization: `Zoho-oauthtoken ${token}`,
+      Accept: 'application/json',
+    },
+  });
+
+  if (res.status === 401 && retryOnAuth) {
+    const freshToken = await getAccessToken(true);
+    const retryRes = await fetch(`${people}${pathAndQuery}`, {
+      method,
+      headers: {
+        Authorization: `Zoho-oauthtoken ${freshToken}`,
+        Accept: 'application/json',
+      },
+    });
+    if (!retryRes.ok) {
+      const txt = await retryRes.text();
+      throw new Error(`Zoho API error (${retryRes.status}): ${txt}`);
+    }
+    return retryRes.json();
+  }
+
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(`Zoho API error (${res.status}): ${txt}`);
+  }
+
+  return res.json();
+}
+
+function toDdMmmYyyy(isoDate) {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const [y, m, d] = isoDate.split('-');
+  return `${d}-${months[Number(m) - 1]}-${y}`;
+}
+
+function toDdMmYyyy(isoDate) {
+  const [y, m, d] = isoDate.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function looksLikeDateMap(obj) {
+  return Boolean(
+    obj &&
+      typeof obj === 'object' &&
+      !Array.isArray(obj) &&
+      Object.keys(obj).some((k) => /^\d{4}-\d{2}-\d{2}$/.test(k))
+  );
+}
+
+/**
+ * Fetches attendance user report from Zoho People:
+ * GET /people/api/attendance/getUserReport
+ */
+export async function fetchUserAttendanceReport({ sdate, edate, emailId }) {
+  const cfg = getConfig();
+  const effectiveEmail = emailId ? emailId.toLowerCase() : undefined;
+
+  try {
+    return await fetchUserAttendanceReportInternal({ sdate, edate, emailId: effectiveEmail });
+  } catch (err) {
+    // Retry without emailId (fetches authenticated user) or with signed-in user's email
+    const fallbackEmail = cfg.signedInUser?.email?.toLowerCase();
+    if (effectiveEmail) {
+      console.warn('[zohoClient] getUserReport with emailId failed, retrying without emailId:', err.message);
+      return await fetchUserAttendanceReportInternal({ sdate, edate, emailId: undefined });
+    }
+    if (!effectiveEmail && fallbackEmail) {
+      console.warn('[zohoClient] Bulk getUserReport failed, retrying with signed-in user email:', err.message);
+      return await fetchUserAttendanceReportInternal({ sdate, edate, emailId: fallbackEmail });
+    }
+    throw err;
+  }
+}
+
+async function fetchUserAttendanceReportInternal({ sdate, edate, emailId }) {
+  const results = [];
+  let startIndex = 0;
+  const pageSize = 100;
+
+  while (true) {
+    const params = new URLSearchParams({
+      sdate,
+      edate,
+      dateFormat: 'yyyy-MM-dd',
+      startIndex: String(startIndex),
+    });
+    if (emailId) {
+      params.set('emailId', emailId);
+    }
+
+    const payload = await zohoFetch(`/people/api/attendance/getUserReport?${params.toString()}`);
+
+    if (payload?.error) {
+      throw new Error(`Zoho getUserReport error: ${payload.error}`);
+    }
+    if (payload?.response?.errors) {
+      const msg = payload.response.errors?.message || JSON.stringify(payload.response.errors);
+      throw new Error(`Zoho getUserReport error: ${msg}`);
+    }
+
+    // Zoho single-user getUserReport returns top-level { "YYYY-MM-DD": { ... }, ... } directly
+    if (looksLikeDateMap(payload)) {
+      results.push({ emailId: emailId || '', attendanceDetails: payload });
+      break;
+    }
+
+    const rawResult = payload?.result ?? payload?.response?.result;
+    const pageItems = Array.isArray(rawResult)
+      ? rawResult
+      : rawResult && typeof rawResult === 'object'
+        ? [{ emailId: emailId || '', attendanceDetails: rawResult.attendanceDetails || rawResult }]
+        : [];
+
+    results.push(...pageItems);
+
+    if (emailId || pageItems.length < pageSize) {
+      break;
+    }
+    startIndex += pageSize;
+  }
+
+  return results;
+}
+
+/**
+ * Fetches chronological check-in/check-out punch sessions for a specific date:
+ * GET /people/api/attendance/getAttendanceEntries
+ */
+export async function fetchAttendanceEntries({ date, emailId, empId }) {
+  const attempts = [
+    { dateStr: toDdMmYyyy(date), dateFormat: 'dd/MM/yyyy hh:mm a', useEmail: false, useEmpId: Boolean(empId) },
+    { dateStr: toDdMmYyyy(date), dateFormat: 'dd/MM/yyyy hh:mm a', useEmail: Boolean(emailId), useEmpId: false },
+    { dateStr: date, dateFormat: 'yyyy-MM-dd hh:mm a', useEmail: Boolean(emailId), useEmpId: Boolean(empId) },
+  ];
+
+  let lastErr = null;
+  for (const attempt of attempts) {
+    const params = new URLSearchParams({
+      date: attempt.dateStr,
+      dateFormat: attempt.dateFormat,
+    });
+    if (attempt.useEmpId && empId) params.set('empId', empId);
+    if (attempt.useEmail && emailId) params.set('emailId', emailId.toLowerCase());
+
+    try {
+      const payload = await zohoFetch(`/people/api/attendance/getAttendanceEntries?${params.toString()}`);
+      if (payload?.error || payload?.response?.errors) {
+        const msg = payload?.error || payload?.response?.errors?.message || 'Zoho error';
+        lastErr = new Error(msg);
+        continue;
+      }
+      return payload?.response?.result || payload?.result || payload || null;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+
+  if (lastErr) throw lastErr;
+  return null;
+}
+
+/**
+ * Fetches holidays from Zoho People (v3 with legacy getHolidays fallback).
+ */
+export async function fetchHolidays({ sdate, edate, userId } = {}) {
+  for (const fmt of [toDdMmYyyy, toDdMmmYyyy]) {
+    try {
+      const params = new URLSearchParams();
+      if (sdate) params.set('from_date', fmt(sdate));
+      if (edate) params.set('to_date', fmt(edate));
+      const q = params.toString() ? `?${params.toString()}` : '';
+      const v3 = await zohoFetch(`/api/v3/leave-tracker/holidays${q}`);
+      if (Array.isArray(v3?.data)) return v3.data;
+    } catch {
+      // try next format or legacy
+    }
+  }
+
+  try {
+    const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    const legacy = await zohoFetch(`/people/api/leave/getHolidays${q}`);
+    const list = legacy?.response?.result?.Holiday || legacy?.result?.Holiday;
+    if (Array.isArray(list)) return list;
+  } catch (err) {
+    console.warn('[zohoClient] Holidays unavailable (scope or permission):', err.message);
+  }
+
+  return [];
+}
+
+/**
+ * Fetches leave entries from Zoho People Leave Tracker v3 (with v2 fallback).
+ */
+export async function fetchLeaveEntries({ sdate, edate }) {
+  for (const fmt of [toDdMmYyyy, toDdMmmYyyy]) {
+    try {
+      const params = new URLSearchParams({
+        from_date: fmt(sdate),
+        to_date: fmt(edate),
+        approval_status: 'ALL',
+        data_select: 'ALL',
+      });
+      const v3 = await zohoFetch(`/api/v3/leave-tracker/leaves?${params.toString()}`);
+      if (Array.isArray(v3?.data)) return v3.data;
+      if (Array.isArray(v3?.result)) return v3.result;
+    } catch {
+      // try next format
+    }
+  }
+
+  for (const fmt of [toDdMmYyyy, (d) => d]) {
+    try {
+      const params = new URLSearchParams({
+        from: fmt(sdate),
+        to: fmt(edate),
+      });
+      const v2 = await zohoFetch(`/people/api/v2/leavetracker/leaves/records?${params.toString()}`);
+      if (Array.isArray(v2?.result)) return v2.result;
+      if (v2?.records && typeof v2.records === 'object') return Object.values(v2.records);
+      if (v2?.response?.result) return v2.response.result;
+    } catch {
+      // try next format
+    }
+  }
+
+  return [];
+}
+
+/**
+ * Fetches employee directory metadata (name, department, role, email) if ZOHOPEOPLE.forms.READ is granted.
+ */
+export async function fetchEmployeesDirectory() {
+  try {
+    const payload = await zohoFetch('/people/api/forms/P_EmployeeView/records?sIndex=0&limit=200');
+    const records = Array.isArray(payload)
+      ? payload
+      : Array.isArray(payload?.response?.result)
+        ? payload.response.result
+        : [];
+    const cfg = getConfig();
+    const map = new Map();
+    for (const item of records) {
+      const rec =
+        item?.EmployeeID || item?.['Employee ID'] || item?.['First Name']
+          ? item
+          : Object.values(item || {})[0]?.[0] || item;
+      const empId = String(rec?.EmployeeID || rec?.['Employee ID'] || rec?.Zoho_ID || rec?.recordId || '');
+      const email = String(
+        rec?.EmailID ||
+          rec?.['Email ID'] ||
+          rec?.TeamEmailID ||
+          (records.length === 1 ? cfg.employeeEmail || '' : '')
+      ).toLowerCase();
+      const firstName = rec?.FirstName || rec?.['First Name'] || '';
+      const lastName = rec?.LastName || rec?.['Last Name'] || '';
+      const fullName = `${firstName} ${lastName}`.trim() || rec?.FullName || email || empId;
+      const department = rec?.Department || '';
+      const designation = rec?.Designation || '';
+      const location = rec?.Location || '';
+      const reportingManager = rec?.['Reporting Manager'] || '';
+      const workstation = rec?.['Seating Location (Workstation)'] || '';
+      const rawPhoto = String(rec?.Photo_downloadUrl || rec?.Photo || '').trim();
+      const photoUrl = rawPhoto
+        ? rawPhoto.startsWith('http')
+          ? rawPhoto
+          : `https://people.zoho.${cfg.dc}/api/${rawPhoto.replace(/^\/+/, '')}`
+        : '';
+      const entry = {
+        empId,
+        email,
+        name: fullName,
+        department,
+        designation,
+        location,
+        reportingManager,
+        workstation,
+        photoUrl,
+      };
+      if (empId) map.set(empId, entry);
+      if (email) map.set(email, entry);
+      if (records.length === 1) map.set('*', entry);
+    }
+    return map;
+  } catch (err) {
+    console.warn('[zohoClient] Employee directory lookup skipped:', err.message);
+    return new Map();
+  }
+}
+
+const avatarCache = new Map();
+
+export async function fetchEmployeeAvatar(photoUrl) {
+  if (!photoUrl) {
+    throw new Error('No Zoho photo URL available for this employee.');
+  }
+  const cfg = getConfig();
+  const parsed = new URL(photoUrl);
+  const expectedHost = `people.zoho.${cfg.dc}`;
+  if (parsed.hostname !== expectedHost) {
+    throw new Error(`Unexpected avatar host: ${parsed.hostname}`);
+  }
+
+  const cached = avatarCache.get(photoUrl);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached;
+  }
+
+  const token = await getAccessToken(false);
+  const res = await fetch(photoUrl, {
+    headers: { Authorization: `Zoho-oauthtoken ${token}` },
+  });
+  if (!res.ok) {
+    throw new Error(`Zoho avatar fetch failed (${res.status})`);
+  }
+  const contentType = res.headers.get('content-type') || 'image/jpeg';
+  const buffer = Buffer.from(await res.arrayBuffer());
+  const item = { contentType, buffer, expiresAt: Date.now() + 30 * 60 * 1000 };
+  avatarCache.set(photoUrl, item);
+  return item;
+}
+
+export async function testZohoConnection() {
+  const today = new Date().toISOString().slice(0, 10);
+  const cfg = getConfig();
+  await getAccessToken(true);
+  const report = await fetchUserAttendanceReport({
+    sdate: today,
+    edate: today,
+    emailId: cfg.employeeEmail || undefined,
+  });
+  return {
+    ok: true,
+    dc: cfg.dc,
+    recordsReturned: report.length,
+  };
+}
