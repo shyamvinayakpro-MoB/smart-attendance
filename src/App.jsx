@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertCircle,
-  BarChart2,
-  Calendar,
   CalendarCheck,
   LayoutGrid,
+  Palmtree,
+  Users,
 } from 'lucide-react';
 import Sidebar from './components/Sidebar.jsx';
 import TopBar from './components/TopBar.jsx';
@@ -15,6 +15,8 @@ import MyAttendanceScreen from './components/MyAttendanceScreen.jsx';
 import TimelineScreen from './components/TimelineScreen.jsx';
 import WeeklyAnalyticsScreen from './components/WeeklyAnalyticsScreen.jsx';
 import MonthlyCalendarScreen from './components/MonthlyCalendarScreen.jsx';
+import LeaveHolidaysScreen from './components/LeaveHolidaysScreen.jsx';
+import TeamPerformanceScreen from './components/TeamPerformanceScreen.jsx';
 import ReportsScreen from './components/ReportsScreen.jsx';
 import SettingsScreen from './components/SettingsScreen.jsx';
 import ZohoConnectModal from './components/ZohoConnectModal.jsx';
@@ -28,6 +30,8 @@ const SCREEN_META = {
   timeline: 'Attendance Timeline',
   weekly: 'Weekly Analytics',
   calendar: 'Monthly Calendar',
+  leaves: 'Leave & Holidays',
+  people: 'People & Goals',
   reports: 'Reports',
   settings: 'Settings',
 };
@@ -230,6 +234,10 @@ export default function App() {
     onNextStep = () => setSelectedWeekIndex((i) => Math.max(0, i - 1));
   } else if (activeScreen === 'calendar') {
     headerSubtitle = activeEmployee?.monthlyStats?.monthLabel || '';
+  } else if (activeScreen === 'leaves') {
+    headerSubtitle = 'Leave Tracker, Balances & Holidays';
+  } else if (activeScreen === 'people') {
+    headerSubtitle = 'Birthdays, New Hires & Performance';
   } else if (activeScreen === 'settings') {
     headerSubtitle = 'Zoho People & Policy';
   }
@@ -382,6 +390,17 @@ export default function App() {
                 />
               )}
 
+              {activeScreen === 'leaves' && (
+                <LeaveHolidaysScreen peopleHub={data?.peopleHub} />
+              )}
+
+              {activeScreen === 'people' && (
+                <TeamPerformanceScreen
+                  peopleHub={data?.peopleHub}
+                  onOpenOAuthModal={() => setOauthModalOpen(true)}
+                />
+              )}
+
               {activeScreen === 'reports' && (
                 <ReportsScreen
                   data={data}
@@ -438,8 +457,8 @@ export default function App() {
           { id: 'overview', label: 'Overview', icon: LayoutGrid },
           { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
           { id: 'timeline', label: 'Timeline', icon: Activity },
-          { id: 'weekly', label: 'Weekly', icon: BarChart2 },
-          { id: 'calendar', label: 'Calendar', icon: Calendar },
+          { id: 'leaves', label: 'Leaves', icon: Palmtree },
+          { id: 'people', label: 'People', icon: Users },
         ].map((item) => {
           const Icon = item.icon;
           return (

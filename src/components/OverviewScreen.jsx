@@ -427,6 +427,98 @@ export default function OverviewScreen({
               </div>
             </div>
           </section>
+
+          {data?.peopleHub && (
+            <section className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>People &amp; Leave Highlights</h2>
+                <button type="button" className="link-btn" onClick={() => onNavigate('leaves')}>
+                  Leave Tracker
+                </button>
+              </div>
+              <div className="grid-2" style={{ gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('leaves')}
+                  style={{
+                    textAlign: 'left',
+                    padding: 10,
+                    borderRadius: 8,
+                    border: '1px solid var(--outline-variant)',
+                    background: 'var(--surface-low)',
+                    color: 'var(--on-surface)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Next Holiday</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, marginTop: 2 }}>
+                    {data.peopleHub.holidays?.upcoming?.[0]
+                      ? `${data.peopleHub.holidays.upcoming[0].name} (${data.peopleHub.holidays.upcoming[0].shortDate})`
+                      : 'None remaining'}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('leaves')}
+                  style={{
+                    textAlign: 'left',
+                    padding: 10,
+                    borderRadius: 8,
+                    border: '1px solid var(--outline-variant)',
+                    background: 'var(--surface-low)',
+                    color: 'var(--on-surface)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Leave Report (YTD)</div>
+                  <div className="mono" style={{ fontSize: 13, fontWeight: 600, marginTop: 2 }}>
+                    {data.peopleHub.leaveTracker?.summary?.approvedDays ?? 0}d approved · {data.peopleHub.leaveTracker?.summary?.pendingDays ?? 0}d pending
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('people')}
+                  style={{
+                    textAlign: 'left',
+                    padding: 10,
+                    borderRadius: 8,
+                    border: '1px solid var(--outline-variant)',
+                    background: 'var(--surface-low)',
+                    color: 'var(--on-surface)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Birthdays &amp; New Hires</div>
+                  <div className="mono" style={{ fontSize: 13, fontWeight: 600, marginTop: 2 }}>
+                    {(data.peopleHub.birthdays?.today?.length || 0) + (data.peopleHub.birthdays?.upcoming?.length || 0)} birthdays · {data.peopleHub.newHires?.recent?.length || 0} new hires
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('people')}
+                  style={{
+                    textAlign: 'left',
+                    padding: 10,
+                    borderRadius: 8,
+                    border: '1px solid var(--outline-variant)',
+                    background: 'var(--surface-low)',
+                    color: 'var(--on-surface)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Performance</div>
+                  <div className="mono" style={{ fontSize: 13, fontWeight: 600, marginTop: 2 }}>
+                    {data.peopleHub.performance?.status === 'scope_required'
+                      ? 'Scope needed'
+                      : `${data.peopleHub.performance?.goals?.length || 0} goals · ${data.peopleHub.performance?.kras?.length || 0} KRAs`}
+                  </div>
+                </button>
+              </div>
+            </section>
+          )}
         </div>
       </div>
     </div>

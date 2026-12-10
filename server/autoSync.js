@@ -5,7 +5,9 @@ import {
   fetchAttendanceEntries,
   fetchEmployeesDirectory,
   fetchHolidays,
+  fetchLeaveBalanceAndTypes,
   fetchLeaveEntries,
+  fetchPerformanceInsights,
   fetchUserAttendanceReport,
   getTokenHealth,
 } from './zohoClient.js';
@@ -17,6 +19,7 @@ import {
   normalizeCustomRangeDays,
   normalizeZohoAttendance,
 } from './attendanceService.js';
+import { buildPeopleHub } from './peopleHubService.js';
 
 const SNAPSHOT_FILE = path.resolve(process.cwd(), '.zoho-snapshot.json');
 let timerHandle = null;
@@ -90,8 +93,12 @@ export async function runSyncNow(trigger = 'auto') {
       : monthBounds.monthStart;
   const newestEnd = weeks[0].weekEnd > monthBounds.monthEnd ? weeks[0].weekEnd : monthBounds.monthEnd;
 
+  const anchorYear = anchorDate.slice(0, 4);
+  const yearStart = `${anchorYear}-01-01`;
+  const yearEnd = `${anchorYear}-12-31`;
+
   try {
-    const [reportResult, leaveEntries, holidayEntries, employeeDirectory] = await Promise.all([
+    const [reportResult, leaveEntries, holidayEntries, yearLeaveEntries, yearHolidayEntries, employeeDirectory] = await Promise.all([
       fetchUserAttendanceReport({
         sdate: oldestStart,
         edate: newestEnd,
@@ -105,6 +112,14 @@ export async function runSyncNow(trigger = 'auto') {
         sdate: oldestStart,
         edate: newestEnd,
       }),
+      fetchLeaveEntries({
+        sdate: yearStart,
+        edate: yearEnd,
+      }).catch(() => []),
+      fetchHolidays({
+        sdate: yearStart,
+        edate: yearEnd,
+      }).catch(() => []),
       fetchEmployeesDirectory(),
     ]);
 
@@ -182,6 +197,35 @@ export async function runSyncNow(trigger = 'auto') {
       anchorDate,
     });
 
+    const primaryEmp = normalized.employees[0];
+    const primaryDirEntry =
+      employeeDirectory.get('*') ||
+      (primaryEmp?.email ? employeeDirectory.get(primaryEmp.email.toLowerCase()) : null) ||
+      (primaryEmp?.empId ? employeeDirectory.get(primaryEmp.empId) : null) ||
+      null;
+
+    const [leaveBalances, performanceResult] = await Promise.all([
+      fetchLeaveBalanceAndTypes({
+        erecno: primaryDirEntry?.erecno,
+        userId: primaryEmp?.empId,
+        emailId: primaryEmp?.email || cfg.employeeEmail || cfg.signedInUser?.email,
+      }).catch(() => []),
+      fetchPerformanceInsights({
+        empId: primaryEmp?.empId,
+        erecno: primaryDirEntry?.erecno,
+        emailId: primaryEmp?.email || cfg.employeeEmail || cfg.signedInUser?.email,
+      }).catch(() => null),
+    ]);
+
+    normalized.peopleHub = buildPeopleHub({
+      todayIso: anchorDate,
+      holidays: yearHolidayEntries.length > 0 ? yearHolidayEntries : holidayEntries,
+      leaveEntries: yearLeaveEntries.length > 0 ? yearLeaveEntries : leaveEntries,
+      leaveBalances,
+      directoryRecords: Array.from(employeeDirectory.values()),
+      performanceResult,
+    });
+
     const finishedAt = new Date().toISOString();
     syncState.snapshot = normalized;
     syncState.source = 'live';
@@ -198,7 +242,6 @@ export async function runSyncNow(trigger = 'auto') {
     }
 
     // Populate connected user profile in config if /oauth/user/info wasn't granted
-    const primaryEmp = normalized.employees[0];
     if (primaryEmp && (!cfg.signedInUser || !cfg.signedInUser.displayName || !cfg.signedInUser.avatarUrl)) {
       updateConfig({
         signedInUser: {

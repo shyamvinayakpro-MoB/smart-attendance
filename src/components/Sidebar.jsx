@@ -6,9 +6,11 @@ import {
   Clock3,
   FileText,
   LayoutGrid,
+  Palmtree,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  Users,
 } from 'lucide-react';
 
 const NAV_ITEMS = [
@@ -17,6 +19,8 @@ const NAV_ITEMS = [
   { id: 'timeline', label: 'Timeline', icon: Activity },
   { id: 'weekly', label: 'Weekly Analytics', icon: BarChart2 },
   { id: 'calendar', label: 'Monthly Calendar', icon: Calendar },
+  { id: 'leaves', label: 'Leave & Holidays', icon: Palmtree },
+  { id: 'people', label: 'People & Goals', icon: Users },
   { id: 'reports', label: 'Reports', icon: FileText },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];

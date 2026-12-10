@@ -1,0 +1,272 @@
+import { Cake, KeyRound, Target, UserPlus } from 'lucide-react';
+import UserAvatar from './UserAvatar.jsx';
+
+export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
+  const birthdays = peopleHub?.birthdays || {
+    today: [],
+    upcoming: [],
+    allCount: 0,
+    hasDobField: false,
+    directoryCount: 0,
+  };
+  const newHires = peopleHub?.newHires || {
+    recent: [],
+    hasJoiningField: false,
+    directoryCount: 0,
+    windowDays: 90,
+  };
+  const performance = peopleHub?.performance || {
+    status: 'empty',
+    errorMessage: null,
+    goals: [],
+    kras: [],
+  };
+
+  const allShownBirthdays = [
+    ...(birthdays.today || []),
+    ...(birthdays.upcoming || []),
+  ];
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Birthdays & New Hires 2-Column Row */}
+      <div className="grid-2">
+        {/* Birthdays Card */}
+        <section className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
+                <Cake size={16} color="var(--primary)" />
+                Birthdays
+              </h2>
+              <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--on-surface-variant)' }}>
+                Today &amp; upcoming 45 days across Zoho directory
+              </p>
+            </div>
+            <span className="status-pill neutral">{allShownBirthdays.length} upcoming</span>
+          </div>
+
+          {!birthdays.hasDobField ? (
+            <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)', lineHeight: 1.55 }}>
+              Date of Birth fields were not returned by Zoho People (`P_EmployeeView`). Your organization role may restrict directory birth-date visibility.
+            </div>
+          ) : allShownBirthdays.length === 0 ? (
+            <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)' }}>
+              No team birthdays scheduled in the next 45 days ({birthdays.allCount} profiles with DOB checked).
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {allShownBirthdays.map((b) => (
+                <div
+                  key={`${b.empId || b.email}-${b.nextOccurrenceIso}`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    background: b.isToday ? 'var(--present-bg)' : 'var(--surface-low)',
+                    border: `1px solid ${b.isToday ? 'var(--present-dot)' : 'var(--outline-variant)'}`,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <UserAvatar name={b.name} avatarUrl={b.avatarUrl} size={36} radius={18} />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {b.name}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--on-surface-variant)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {[b.designation, b.department].filter(Boolean).join(' · ') || b.empId}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <div className="mono" style={{ fontSize: 12.5, fontWeight: 600 }}>{b.monthDayLabel}</div>
+                    <span className={`status-pill ${b.isToday ? 'present' : 'holiday'}`} style={{ marginTop: 3 }}>
+                      {b.isToday ? 'Today!' : `In ${b.daysUntil}d`}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* New Hires Card */}
+        <section className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
+                <UserPlus size={16} color="var(--primary)" />
+                New Hires
+              </h2>
+              <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--on-surface-variant)' }}>
+                Team members who joined in the last {newHires.windowDays || 90} days
+              </p>
+            </div>
+            <span className="status-pill neutral">{(newHires.recent || []).length} recent</span>
+          </div>
+
+          {!newHires.hasJoiningField ? (
+            <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)', lineHeight: 1.55 }}>
+              Date of Joining fields were not returned by Zoho People (`P_EmployeeView`). Your organization role may restrict full employee directory access.
+            </div>
+          ) : (newHires.recent || []).length === 0 ? (
+            <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)' }}>
+              No new hires joined within the last {newHires.windowDays || 90} days ({newHires.directoryCount} profiles checked).
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {newHires.recent.map((emp) => (
+                <div
+                  key={`${emp.empId || emp.email}-${emp.joiningDate}`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    background: 'var(--surface-low)',
+                    border: '1px solid var(--outline-variant)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <UserAvatar name={emp.name} avatarUrl={emp.avatarUrl} size={36} radius={18} />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {emp.name}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--on-surface-variant)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {[emp.designation, emp.department].filter(Boolean).join(' · ') || emp.empId}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <div className="mono" style={{ fontSize: 12, fontWeight: 600 }}>{emp.shortJoiningDate}</div>
+                    <span className="status-pill present" style={{ marginTop: 3 }}>
+                      {emp.daysSinceJoin === 0 ? 'Joined today' : `${emp.daysSinceJoin}d ago`}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Performance: Goals & KRAs */}
+      <section className="card">
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
+              <Target size={16} color="var(--primary)" />
+              Performance — Goals &amp; KRAs
+            </h2>
+            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--on-surface-variant)' }}>
+              Synced from Zoho People Performance v3 APIs (`ZOHOPEOPLE.performance.READ`)
+            </p>
+          </div>
+          {performance.status === 'scope_required' && onOpenOAuthModal && (
+            <button type="button" className="btn btn-secondary" onClick={onOpenOAuthModal}>
+              <KeyRound size={14} />
+              Update OAuth Scopes
+            </button>
+          )}
+        </div>
+
+        {performance.status === 'scope_required' ? (
+          <div className="alert-banner error" style={{ marginBottom: 0 }}>
+            <span>
+              <strong>Scope Needed:</strong> {performance.errorMessage || 'Authorize ZOHOPEOPLE.performance.READ to sync Goals & KRAs.'}
+            </span>
+          </div>
+        ) : performance.goals.length === 0 && performance.kras.length === 0 ? (
+          <div style={{ padding: 18, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)' }}>
+            No Goals or KRAs returned for this Zoho account yet.
+          </div>
+        ) : (
+          <div className="grid-2">
+            {/* Goals */}
+            <div>
+              <h3 style={{ margin: '0 0 10px', fontSize: 13.5, fontWeight: 600, color: 'var(--on-surface-variant)' }}>
+                Goals ({performance.goals.length})
+              </h3>
+              {performance.goals.length === 0 ? (
+                <div style={{ fontSize: 12.5, color: 'var(--on-surface-variant)' }}>No goals assigned.</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {performance.goals.map((g) => (
+                    <div
+                      key={g.id}
+                      style={{
+                        padding: 12,
+                        borderRadius: 10,
+                        background: 'var(--surface-low)',
+                        border: '1px solid var(--outline-variant)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                        <strong style={{ fontSize: 13.5 }}>{g.title}</strong>
+                        <span className="status-pill neutral">{g.status}</span>
+                      </div>
+                      {g.description && (
+                        <div style={{ fontSize: 12, color: 'var(--on-surface-variant)', marginBottom: 8 }}>
+                          {g.description}
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--on-surface-variant)', marginBottom: 4 }}>
+                        <span className="mono">{g.progress}% complete</span>
+                        {g.dueDate && <span className="mono">Due {g.dueDate}</span>}
+                      </div>
+                      <div className="segmented-bar" style={{ height: 6 }}>
+                        <div className="seg-morning" style={{ width: `${g.progress}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* KRAs */}
+            <div>
+              <h3 style={{ margin: '0 0 10px', fontSize: 13.5, fontWeight: 600, color: 'var(--on-surface-variant)' }}>
+                Key Result Areas ({performance.kras.length})
+              </h3>
+              {performance.kras.length === 0 ? (
+                <div style={{ fontSize: 12.5, color: 'var(--on-surface-variant)' }}>No KRAs assigned.</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {performance.kras.map((k) => (
+                    <div
+                      key={k.id}
+                      style={{
+                        padding: 12,
+                        borderRadius: 10,
+                        background: 'var(--surface-low)',
+                        border: '1px solid var(--outline-variant)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <strong style={{ fontSize: 13.5 }}>{k.title}</strong>
+                        {k.weightage !== null && (
+                          <span className="status-pill leave">Weight {k.weightage}%</span>
+                        )}
+                      </div>
+                      {k.description && (
+                        <div style={{ fontSize: 12, color: 'var(--on-surface-variant)', marginTop: 4 }}>
+                          {k.description}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

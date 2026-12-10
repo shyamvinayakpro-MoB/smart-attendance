@@ -4,6 +4,7 @@ const ZOHO_SCOPES = [
   'ZOHOPEOPLE.attendance.READ',
   'ZOHOPEOPLE.leave.READ',
   'ZOHOPEOPLE.forms.READ',
+  'ZOHOPEOPLE.performance.READ',
   'AaaServer.profile.READ',
 ].join(',');
 
@@ -510,25 +511,34 @@ export async function fetchLeaveEntries({ sdate, edate }) {
  */
 export async function fetchEmployeesDirectory() {
   try {
-    const payload = await zohoFetch('/people/api/forms/P_EmployeeView/records?sIndex=0&limit=200');
-    const records = Array.isArray(payload)
-      ? payload
-      : Array.isArray(payload?.response?.result)
-        ? payload.response.result
-        : [];
+    const allRecords = [];
+    for (let sIndex = 0; sIndex < 400; sIndex += 200) {
+      const payload = await zohoFetch(
+        `/people/api/forms/P_EmployeeView/records?sIndex=${sIndex}&limit=200`
+      );
+      const batch = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload?.response?.result)
+          ? payload.response.result
+          : [];
+      allRecords.push(...batch);
+      if (batch.length < 200) break;
+    }
+
     const cfg = getConfig();
     const map = new Map();
-    for (const item of records) {
+    for (const item of allRecords) {
       const rec =
         item?.EmployeeID || item?.['Employee ID'] || item?.['First Name']
           ? item
           : Object.values(item || {})[0]?.[0] || item;
-      const empId = String(rec?.EmployeeID || rec?.['Employee ID'] || rec?.Zoho_ID || rec?.recordId || '');
+      const erecno = String(rec?.Zoho_ID || rec?.recordId || rec?.erecno || '').trim();
+      const empId = String(rec?.EmployeeID || rec?.['Employee ID'] || erecno || '').trim();
       const email = String(
         rec?.EmailID ||
           rec?.['Email ID'] ||
           rec?.TeamEmailID ||
-          (records.length === 1 ? cfg.employeeEmail || '' : '')
+          (allRecords.length === 1 ? cfg.employeeEmail || '' : '')
       ).toLowerCase();
       const firstName = rec?.FirstName || rec?.['First Name'] || '';
       const lastName = rec?.LastName || rec?.['Last Name'] || '';
@@ -538,6 +548,28 @@ export async function fetchEmployeesDirectory() {
       const location = rec?.Location || '';
       const reportingManager = rec?.['Reporting Manager'] || '';
       const workstation = rec?.['Seating Location (Workstation)'] || '';
+      const dateOfBirth = String(
+        rec?.Date_of_birth ||
+          rec?.DateofBirth ||
+          rec?.['Date of Birth'] ||
+          rec?.['Date of birth'] ||
+          rec?.DOB ||
+          ''
+      ).trim();
+      const dateOfJoining = String(
+        rec?.Dateofjoining ||
+          rec?.Date_of_joining ||
+          rec?.['Date of Joining'] ||
+          rec?.['Date of joining'] ||
+          rec?.['Joining Date'] ||
+          ''
+      ).trim();
+      const employeeStatus = String(
+        rec?.Employeestatus ||
+          rec?.EmployeeStatus ||
+          rec?.['Employee Status'] ||
+          'Active'
+      ).trim();
       const rawPhoto = String(rec?.Photo_downloadUrl || rec?.Photo || '').trim();
       const photoUrl = rawPhoto
         ? rawPhoto.startsWith('http')
@@ -545,6 +577,7 @@ export async function fetchEmployeesDirectory() {
           : `https://people.zoho.${cfg.dc}/api/${rawPhoto.replace(/^\/+/, '')}`
         : '';
       const entry = {
+        erecno,
         empId,
         email,
         name: fullName,
@@ -553,17 +586,159 @@ export async function fetchEmployeesDirectory() {
         location,
         reportingManager,
         workstation,
+        dateOfBirth,
+        dateOfJoining,
+        employeeStatus,
         photoUrl,
       };
       if (empId) map.set(empId, entry);
       if (email) map.set(email, entry);
-      if (records.length === 1) map.set('*', entry);
+      if (allRecords.length === 1) map.set('*', entry);
     }
     return map;
   } catch (err) {
     console.warn('[zohoClient] Employee directory lookup skipped:', err.message);
     return new Map();
   }
+}
+
+/**
+ * Fetches leave balances & leave type details for an employee (non-fatal if restricted).
+ */
+export async function fetchLeaveBalanceAndTypes({ userId, erecno, emailId } = {}) {
+  const candidates = [erecno, userId, emailId].filter(Boolean);
+  for (const id of candidates) {
+    try {
+      const res = await zohoFetch(
+        `/people/api/leave/getLeaveTypeDetails?userId=${encodeURIComponent(id)}`
+      );
+      const result = res?.response?.result || res?.result;
+      if (Array.isArray(result)) return result;
+      if (result && typeof result === 'object') {
+        const values = Object.values(result);
+        if (values.length > 0 && typeof values[0] === 'object') {
+          return values;
+        }
+      }
+    } catch {
+      // try next identifier
+    }
+  }
+
+  try {
+    const cfg = getConfig();
+    const fallbackId = erecno || userId || emailId || cfg.employeeEmail;
+    if (fallbackId) {
+      const today = new Date().toISOString().slice(0, 10);
+      const yearStart = `${today.slice(0, 4)}-01-01`;
+      const yearEnd = `${today.slice(0, 4)}-12-31`;
+      const params = new URLSearchParams({
+        from: toDdMmYyyy(yearStart),
+        to: toDdMmYyyy(yearEnd),
+        unit: 'Day',
+      });
+      if (erecno) params.set('employee', JSON.stringify([erecno]));
+      const v2 = await zohoFetch(`/people/api/v2/leavetracker/reports/bookedAndBalance?${params.toString()}`);
+      if (Array.isArray(v2?.result)) return v2.result;
+      if (Array.isArray(v2?.data)) return v2.data;
+    }
+  } catch {
+    // non-fatal
+  }
+
+  return [];
+}
+
+/**
+ * Fetches Performance Goals and KRAs via Zoho People v3 Performance APIs (non-fatal if scope not granted).
+ */
+export async function fetchPerformanceInsights({ empId, erecno, emailId } = {}) {
+  const result = {
+    permissionDenied: false,
+    errorMessage: null,
+    goals: [],
+    kras: [],
+  };
+  const candidates = [empId, erecno, emailId].filter(Boolean);
+
+  function isScopeOrPermError(msg = '') {
+    const low = String(msg).toLowerCase();
+    return (
+      low.includes('401') ||
+      low.includes('403') ||
+      low.includes('scope') ||
+      low.includes('oauth') ||
+      low.includes('unauthorized') ||
+      low.includes('access denied') ||
+      low.includes('permission')
+    );
+  }
+
+  // 1. Employee Goals
+  for (const id of candidates) {
+    try {
+      const payload = await zohoFetch(`/api/v3/performance/goal/${encodeURIComponent(id)}`);
+      const list = Array.isArray(payload?.data)
+        ? payload.data
+        : Array.isArray(payload?.result)
+          ? payload.result
+          : [];
+      if (list.length > 0) {
+        result.goals = list;
+      }
+      break;
+    } catch (err) {
+      if (isScopeOrPermError(err.message)) {
+        result.permissionDenied = true;
+        result.errorMessage =
+          'Performance data requires the ZOHOPEOPLE.performance.READ scope. Re-authorize Zoho in Settings to view Goals & KRAs.';
+        return result;
+      }
+    }
+  }
+
+  // 2. Employee KRAs -> fallback to KRA library
+  let fetchedKra = false;
+  for (const id of candidates) {
+    try {
+      const payload = await zohoFetch(`/api/v3/performance/kra/${encodeURIComponent(id)}`);
+      const list = Array.isArray(payload?.data)
+        ? payload.data
+        : Array.isArray(payload?.result)
+          ? payload.result
+          : [];
+      result.kras = list;
+      fetchedKra = true;
+      break;
+    } catch (err) {
+      if (isScopeOrPermError(err.message)) {
+        result.permissionDenied = true;
+        result.errorMessage =
+          'Performance data requires the ZOHOPEOPLE.performance.READ scope. Re-authorize Zoho in Settings to view Goals & KRAs.';
+        return result;
+      }
+    }
+  }
+
+  if (!fetchedKra || result.kras.length === 0) {
+    try {
+      const lib = await zohoFetch('/api/v3/performance/kra?offset=1&limit=50');
+      const list = Array.isArray(lib?.data)
+        ? lib.data
+        : Array.isArray(lib?.result)
+          ? lib.result
+          : [];
+      if (list.length > 0) result.kras = list;
+    } catch (err) {
+      if (isScopeOrPermError(err.message) && result.goals.length === 0) {
+        result.permissionDenied = true;
+        result.errorMessage =
+          'Performance data requires the ZOHOPEOPLE.performance.READ scope. Re-authorize Zoho in Settings to view Goals & KRAs.';
+      }
+    }
+  }
+
+  return result;
 }
 
 const avatarCache = new Map();

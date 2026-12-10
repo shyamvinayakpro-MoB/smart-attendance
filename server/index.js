@@ -99,6 +99,21 @@ app.get('/api/attendance', async (_req, res) => {
   }
 });
 
+app.get('/api/people-hub', async (_req, res) => {
+  try {
+    let payload = getDashboardPayload();
+    if (!payload.data) {
+      payload = await runSyncNow('initial');
+    }
+    res.json({
+      meta: payload.meta,
+      peopleHub: payload.data?.peopleHub || null,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.post('/api/attendance/sync', async (_req, res) => {
   try {
     const payload = await runSyncNow('manual');
