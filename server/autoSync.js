@@ -10,9 +10,11 @@ import {
   getTokenHealth,
 } from './zohoClient.js';
 import {
+  addDaysIso,
   analyzeDayPunches,
   getMonthBounds,
   listRecentWeeks,
+  normalizeCustomRangeDays,
   normalizeZohoAttendance,
 } from './attendanceService.js';
 
@@ -237,6 +239,81 @@ export async function runSyncNow(trigger = 'auto') {
   }
 
   return getDashboardPayload();
+}
+
+export async function fetchRangeAttendanceReport({ from, to, emailId, empId }) {
+  const cfg = getConfig();
+  if (!cfg.clientId || !cfg.clientSecret || !cfg.refreshToken) {
+    throw new Error('Zoho People is not connected.');
+  }
+
+  const todayIso = getTodayIso();
+  const effectiveTo = to > todayIso ? todayIso : to;
+  if (from > effectiveTo) {
+    return { from, to: effectiveTo, days: [] };
+  }
+
+  // Split into <= 300-day chunks because Zoho getUserReport rejects > 1 year per request
+  const chunks = [];
+  let cursor = from;
+  let guard = 0;
+  while (cursor <= effectiveTo && guard < 10) {
+    const chunkEndCandidate = addDaysIso(cursor, 299);
+    const chunkEnd = chunkEndCandidate < effectiveTo ? chunkEndCandidate : effectiveTo;
+    chunks.push({ sdate: cursor, edate: chunkEnd });
+    cursor = addDaysIso(chunkEnd, 1);
+    guard++;
+  }
+
+  const resolvedEmail = (emailId || cfg.employeeEmail || cfg.signedInUser?.email || '').toLowerCase() || undefined;
+  const employeeDirectory = await fetchEmployeesDirectory();
+
+  const mergedByKey = new Map();
+  const allLeaves = [];
+  const allHolidays = [];
+
+  for (const chunk of chunks) {
+    const [repChunk, leaveChunk, holidayChunk] = await Promise.all([
+      fetchUserAttendanceReport({
+        sdate: chunk.sdate,
+        edate: chunk.edate,
+        emailId: resolvedEmail,
+      }),
+      fetchLeaveEntries({ sdate: chunk.sdate, edate: chunk.edate }),
+      fetchHolidays({ sdate: chunk.sdate, edate: chunk.edate }),
+    ]);
+
+    allLeaves.push(...leaveChunk);
+    allHolidays.push(...holidayChunk);
+
+    for (let idx = 0; idx < repChunk.length; idx++) {
+      const item = repChunk[idx] || {};
+      const details = item.attendanceDetails || item;
+      const key = String(item.empId || item.employeeId || item.emailId || `EMP-${idx + 1}`);
+      if (!mergedByKey.has(key)) {
+        mergedByKey.set(key, {
+          ...item,
+          attendanceDetails: { ...(details && typeof details === 'object' ? details : {}) },
+        });
+      } else {
+        Object.assign(mergedByKey.get(key).attendanceDetails, details);
+      }
+    }
+  }
+
+  const days = normalizeCustomRangeDays({
+    reportResult: Array.from(mergedByKey.values()),
+    leaveEntries: allLeaves,
+    holidayEntries: allHolidays,
+    employeeDirectory,
+    policy: cfg.policy,
+    from,
+    to: effectiveTo,
+    todayIso,
+    targetEmpId: empId,
+  });
+
+  return { from, to: effectiveTo, days };
 }
 
 export async function fetchDayPunchDetail({ date, emailId, empId }) {

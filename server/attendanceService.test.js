@@ -4,6 +4,7 @@ import {
   analyzeDayPunches,
   formatMinutes,
   getWeekBounds,
+  normalizeCustomRangeDays,
   normalizeZohoAttendance,
   parseDurationToMinutes,
   parseZohoTime,
@@ -204,4 +205,27 @@ test('normalizeZohoAttendance handles Zoho v3 dd/MM/yyyy leaves with leave_type 
   assert.equal(week.leaveBreakdown['Annual Leave'], 0.5);
   const nov16 = week.dailyLogs.find((d) => d.date === '2026-11-16');
   assert.equal(nov16.leaveType, 'Annual Leave');
+});
+
+test('normalizeCustomRangeDays supports multi-year custom ranges beyond 120 days', () => {
+  const days = normalizeCustomRangeDays({
+    from: '2025-01-10',
+    to: '2026-12-10',
+    todayIso: '2026-12-10',
+    reportResult: [
+      {
+        empId: 'EMP-100',
+        emailId: 'employee@example.com',
+        attendanceDetails: {
+          '2025-01-10': { Status: 'Present', FirstIn: '09:00 AM', LastOut: '06:00 PM', WorkingHours: '08:00', TotalHours: '09:00' },
+          '2026-12-10': { Status: 'Present', FirstIn: '09:30 AM', LastOut: '06:30 PM', WorkingHours: '08:00', TotalHours: '09:00' },
+        },
+      },
+    ],
+  });
+
+  assert.equal(days.length, 700);
+  assert.equal(days[0].date, '2026-12-10');
+  assert.equal(days[days.length - 1].date, '2025-01-10');
+  assert.equal(days[days.length - 1].effectiveWorkingMinutes, 480);
 });

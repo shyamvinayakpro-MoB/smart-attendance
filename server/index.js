@@ -25,6 +25,7 @@ import {
 } from './authGuard.js';
 import {
   fetchDayPunchDetail,
+  fetchRangeAttendanceReport,
   getDashboardPayload,
   runSyncNow,
   scheduleNextTimer,
@@ -83,6 +84,28 @@ app.post('/api/attendance/sync', async (_req, res) => {
     res.json(payload);
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/attendance/report', async (req, res) => {
+  try {
+    const from = typeof req.query.from === 'string' ? req.query.from : '';
+    const to = typeof req.query.to === 'string' ? req.query.to : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+      return res.status(400).json({ error: 'Both "from" and "to" must be YYYY-MM-DD dates.' });
+    }
+    if (from > to) {
+      return res.status(400).json({ error: 'Start date must be on or before end date.' });
+    }
+    const result = await fetchRangeAttendanceReport({
+      from,
+      to,
+      emailId: typeof req.query.emailId === 'string' ? req.query.emailId : undefined,
+      empId: typeof req.query.empId === 'string' ? req.query.empId : undefined,
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
 });
 

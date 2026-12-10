@@ -615,29 +615,7 @@ function getLocalMinutesOfDay() {
   return now.getHours() * 60 + now.getMinutes();
 }
 
-/**
- * Normalizes Zoho People Attendance (`getUserReport`), Today/Detail Punches (`getAttendanceEntries`),
- * Leaves, and Holidays into complete Dashboard, Timeline, Weekly, Monthly, and History models.
- */
-export function normalizeZohoAttendance({
-  reportResult = [],
-  leaveEntries = [],
-  holidayEntries = [],
-  detailedPunchesByEmpDate = new Map(),
-  employeeDirectory = new Map(),
-  policy = DEFAULT_POLICY,
-  anchorDate,
-}) {
-  const effectivePolicy = { ...DEFAULT_POLICY, ...policy };
-  const workingDaysSet = new Set(effectivePolicy.workingDays || [1, 2, 3, 4, 5]);
-  const requiredDailyMinutes = Math.round(effectivePolicy.requiredDailyHours * 60);
-  const weeklyTargetMinutes = Math.round(effectivePolicy.weeklyTargetHours * 60);
-
-  const weeks = listRecentWeeks(anchorDate, 6);
-  const monthBounds = getMonthBounds(anchorDate);
-  const leaveLookup = buildLeaveLookup(leaveEntries);
-  const holidayLookup = buildHolidayLookup(holidayEntries);
-
+function resolveRawEmployees(reportResult, employeeDirectory) {
   const rawEmployees = [];
   for (let idx = 0; idx < reportResult.length; idx++) {
     const item = reportResult[idx] || {};
@@ -670,6 +648,86 @@ export function normalizeZohoAttendance({
       details,
     });
   }
+  return rawEmployees;
+}
+
+/**
+ * Normalizes a custom [from, to] date range (up to 1850 days) for Reports.
+ */
+export function normalizeCustomRangeDays({
+  reportResult = [],
+  leaveEntries = [],
+  holidayEntries = [],
+  employeeDirectory = new Map(),
+  policy = DEFAULT_POLICY,
+  from,
+  to,
+  todayIso,
+  targetEmpId,
+}) {
+  const effectivePolicy = { ...DEFAULT_POLICY, ...policy };
+  const workingDaysSet = new Set(effectivePolicy.workingDays || [1, 2, 3, 4, 5]);
+  const requiredDailyMinutes = Math.round(effectivePolicy.requiredDailyHours * 60);
+  const leaveLookup = buildLeaveLookup(leaveEntries);
+  const holidayLookup = buildHolidayLookup(holidayEntries);
+  const rawEmployees = resolveRawEmployees(reportResult, employeeDirectory);
+
+  const emp =
+    (targetEmpId && rawEmployees.find((e) => e.empId === targetEmpId)) ||
+    rawEmployees[0] ||
+    null;
+
+  if (!emp) return [];
+
+  const cappedEnd = to > todayIso ? todayIso : to;
+  const days = [];
+  let cursor = from;
+  let guard = 0;
+
+  while (cursor <= cappedEnd && guard < 1850) {
+    days.push(
+      buildNormalizedDay({
+        emp,
+        dateIso: cursor,
+        todayIso,
+        workingDaysSet,
+        leaveLookup,
+        holidayLookup,
+        detailedPunchPayload: null,
+        policy: effectivePolicy,
+        requiredDailyMinutes,
+      })
+    );
+    cursor = addDaysIso(cursor, 1);
+    guard++;
+  }
+
+  return days.sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+
+/**
+ * Normalizes Zoho People Attendance (`getUserReport`), Today/Detail Punches (`getAttendanceEntries`),
+ * Leaves, and Holidays into complete Dashboard, Timeline, Weekly, Monthly, and History models.
+ */
+export function normalizeZohoAttendance({
+  reportResult = [],
+  leaveEntries = [],
+  holidayEntries = [],
+  detailedPunchesByEmpDate = new Map(),
+  employeeDirectory = new Map(),
+  policy = DEFAULT_POLICY,
+  anchorDate,
+}) {
+  const effectivePolicy = { ...DEFAULT_POLICY, ...policy };
+  const workingDaysSet = new Set(effectivePolicy.workingDays || [1, 2, 3, 4, 5]);
+  const requiredDailyMinutes = Math.round(effectivePolicy.requiredDailyHours * 60);
+  const weeklyTargetMinutes = Math.round(effectivePolicy.weeklyTargetHours * 60);
+
+  const weeks = listRecentWeeks(anchorDate, 6);
+  const monthBounds = getMonthBounds(anchorDate);
+  const leaveLookup = buildLeaveLookup(leaveEntries);
+  const holidayLookup = buildHolidayLookup(holidayEntries);
+  const rawEmployees = resolveRawEmployees(reportResult, employeeDirectory);
 
   // Collect full date range needed (from oldest week start to max(newest week end, monthEnd))
   const rangeStart = weeks[weeks.length - 1].weekStart < monthBounds.monthStart
