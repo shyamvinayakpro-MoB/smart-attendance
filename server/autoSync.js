@@ -267,7 +267,13 @@ export async function runSyncNow(trigger = 'auto') {
     }
 
     // Populate connected user profile in config if /oauth/user/info wasn't granted
-    if (primaryEmp && (!cfg.signedInUser || !cfg.signedInUser.displayName || !cfg.signedInUser.avatarUrl)) {
+    if (
+      primaryEmp &&
+      (!cfg.signedInUser ||
+        !cfg.signedInUser.displayName ||
+        !cfg.signedInUser.avatarUrl ||
+        (!cfg.signedInUser.department && primaryEmp.department))
+    ) {
       updateConfig({
         signedInUser: {
           email: primaryEmp.email || cfg.employeeEmail || '',

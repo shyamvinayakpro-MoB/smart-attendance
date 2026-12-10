@@ -422,6 +422,31 @@ export function normalizePerformance(performanceResult = null) {
   };
 }
 
+function unwrapZohoRecord(item) {
+  if (!item || typeof item !== 'object') return item;
+  const vals = Object.values(item);
+  if (vals.length === 1 && Array.isArray(vals[0]) && vals[0][0] && typeof vals[0][0] === 'object') {
+    return vals[0][0];
+  }
+  return item;
+}
+
+function pickField(rec, exactKeys = [], regexes = []) {
+  for (const k of exactKeys) {
+    if (rec?.[k] !== undefined && rec?.[k] !== null && String(rec[k]).trim() !== '') {
+      return String(rec[k]).trim();
+    }
+  }
+  for (const re of regexes) {
+    for (const [k, v] of Object.entries(rec || {})) {
+      if (re.test(k) && v !== undefined && v !== null && typeof v !== 'object' && String(v).trim() !== '') {
+        return String(v).trim();
+      }
+    }
+  }
+  return '';
+}
+
 export function normalizeDepartments(departmentRecords = []) {
   const seen = new Set();
   const list = [];
@@ -429,54 +454,39 @@ export function normalizeDepartments(departmentRecords = []) {
   for (let i = 0; i < (departmentRecords || []).length; i += 1) {
     const item = departmentRecords[i];
     if (!item || typeof item !== 'object') continue;
-    const rec =
-      item?.Department ||
-      item?.['Department Name'] ||
-      item?.DepartmentName ||
-      item?.Department_Name
-        ? item
-        : Object.values(item || {})[0]?.[0] || item;
+    const rec = unwrapZohoRecord(item);
+    if (!rec || typeof rec !== 'object') continue;
 
-    const name = String(
-      rec?.Department ||
-        rec?.['Department Name'] ||
-        rec?.DepartmentName ||
-        rec?.Department_Name ||
-        rec?.Name ||
-        ''
-    ).trim();
+    const name = pickField(
+      rec,
+      ['Department', 'Department Name', 'Department name', 'DepartmentName', 'Department_Name', 'Dept Name', 'Name'],
+      [/^depart?ment(\s*_?name)?$/i, /^dept(\s*_?name)?$/i, /^name$/i]
+    );
     if (!name) continue;
     const key = name.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
 
-    const head = String(
-      rec?.['Department Lead'] ||
-        rec?.['Department Head'] ||
-        rec?.Department_Lead ||
-        rec?.Department_Head ||
-        rec?.DepartmentLead ||
-        rec?.Head ||
-        ''
-    ).trim();
-    const parentDepartment = String(
-      rec?.['Parent Department'] ||
-        rec?.Parent_Department ||
-        rec?.ParentDepartment ||
-        ''
-    ).trim();
-    const code = String(
-      rec?.['Department Code'] ||
-        rec?.Department_Code ||
-        rec?.Code ||
-        ''
-    ).trim();
-    const mailAlias = String(
-      rec?.['Mail Alias'] ||
-        rec?.Mail_Alias ||
-        rec?.MailAlias ||
-        ''
-    ).trim();
+    const head = pickField(
+      rec,
+      ['Department Lead', 'Department Head', 'Department_Lead', 'Department_Head', 'DepartmentLead', 'Head'],
+      [/department.*(lead|head)/i, /^(lead|head)$/i]
+    );
+    const parentDepartment = pickField(
+      rec,
+      ['Parent Department', 'Parent_Department', 'ParentDepartment'],
+      [/parent.*depart/i]
+    );
+    const code = pickField(
+      rec,
+      ['Department Code', 'Department_Code', 'DepartmentCode', 'Code'],
+      [/depart.*code/i, /^code$/i]
+    );
+    const mailAlias = pickField(
+      rec,
+      ['Mail Alias', 'Mail_Alias', 'MailAlias', 'Department_Lead.MailID'],
+      [/mail.*alias/i]
+    );
 
     list.push({
       id: String(rec?.recordId || rec?.Zoho_ID || rec?.DepartmentId || `${name}-${i}`),

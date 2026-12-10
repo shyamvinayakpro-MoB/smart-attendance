@@ -616,18 +616,23 @@ export async function fetchEmployeesDirectory() {
 }
 
 /**
- * Fetches organization departments from Zoho People (P_DepartmentView with department form fallback).
+ * Fetches organization departments from Zoho People (P_DepartmentView with department/P_Department getRecords fallbacks).
  */
 export async function fetchDepartments() {
-  for (const endpoint of [
-    '/people/api/forms/P_DepartmentView/records',
-    '/people/api/forms/department/getRecords',
+  for (const spec of [
+    { endpoint: '/people/api/forms/P_DepartmentView/records', startIndex: 0 },
+    { endpoint: '/people/api/forms/department/getRecords', startIndex: 1 },
+    { endpoint: '/people/api/forms/P_Department/getRecords', startIndex: 1 },
   ]) {
     try {
       const allRecords = [];
-      for (let sIndex = 0; sIndex < 400; sIndex += 200) {
-        const sep = endpoint.includes('?') ? '&' : '?';
-        const payload = await zohoFetch(`${endpoint}${sep}sIndex=${sIndex}&limit=200`);
+      for (let offset = 0; offset < 400; offset += 200) {
+        const sIndex = spec.startIndex + offset;
+        const sep = spec.endpoint.includes('?') ? '&' : '?';
+        const payload = await zohoFetch(`${spec.endpoint}${sep}sIndex=${sIndex}&limit=200`);
+        if (payload?.response?.status === 1) {
+          throw new Error(payload?.response?.errors?.message || 'Zoho department query rejected');
+        }
         const batch = Array.isArray(payload)
           ? payload
           : Array.isArray(payload?.response?.result)
@@ -639,8 +644,8 @@ export async function fetchDepartments() {
       if (allRecords.length > 0) {
         return allRecords;
       }
-    } catch {
-      // try next endpoint
+    } catch (err) {
+      console.warn(`[zohoClient] fetchDepartments (${spec.endpoint}) skipped:`, err.message);
     }
   }
   return [];

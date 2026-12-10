@@ -62,6 +62,8 @@ test('buildPeopleHub normalizes upcoming holidays, leave balances, birthdays, ne
     departmentRecords: [
       { recordId: 'D1', Department: 'Engineering', 'Department Lead': 'Taylor Kim' },
       { recordId: 'D2', 'Department Name': 'Design', 'Department Code': 'DES' },
+      { '40336300001': [{ Department: 'Mobile Apps', Department_Lead: 'Jordan Lee', Department_Code: 'MOB' }] },
+      { recordId: 'D4', Name: 'QA' },
     ],
     performanceResult: {
       goals: [{ id: 'G1', name: 'Ship Zoho Sync v2', progress: 80, status: 'In Progress', due_date: '31/12/2026' }],
@@ -84,9 +86,11 @@ test('buildPeopleHub normalizes upcoming holidays, leave balances, birthdays, ne
   assert.equal(hub.birthdays.upcoming[0].daysUntil, 12);
   assert.equal(hub.profiles.length, 2);
   assert.equal(hub.profiles[0].birthDayLabel, 'Dec 10');
-  assert.equal(hub.departments.count, 2);
+  assert.equal(hub.departments.count, 4);
   assert.equal(hub.departments.list[0].name, 'Design');
   assert.equal(hub.departments.list[1].head, 'Taylor Kim');
+  assert.equal(hub.departments.list[2].name, 'Mobile Apps');
+  assert.equal(hub.departments.list[3].name, 'QA');
 
   assert.equal(hub.newHires.recent.length, 1);
   assert.equal(hub.newHires.recent[0].name, 'Alex Rivera');
