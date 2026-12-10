@@ -616,6 +616,37 @@ export async function fetchEmployeesDirectory() {
 }
 
 /**
+ * Fetches organization departments from Zoho People (P_DepartmentView with department form fallback).
+ */
+export async function fetchDepartments() {
+  for (const endpoint of [
+    '/people/api/forms/P_DepartmentView/records',
+    '/people/api/forms/department/getRecords',
+  ]) {
+    try {
+      const allRecords = [];
+      for (let sIndex = 0; sIndex < 400; sIndex += 200) {
+        const sep = endpoint.includes('?') ? '&' : '?';
+        const payload = await zohoFetch(`${endpoint}${sep}sIndex=${sIndex}&limit=200`);
+        const batch = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload?.response?.result)
+            ? payload.response.result
+            : [];
+        allRecords.push(...batch);
+        if (batch.length < 200) break;
+      }
+      if (allRecords.length > 0) {
+        return allRecords;
+      }
+    } catch {
+      // try next endpoint
+    }
+  }
+  return [];
+}
+
+/**
  * Fetches leave balances & leave type details for an employee (non-fatal if restricted).
  */
 export async function fetchLeaveBalanceAndTypes({ userId, erecno, emailId } = {}) {

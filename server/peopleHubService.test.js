@@ -59,6 +59,10 @@ test('buildPeopleHub normalizes upcoming holidays, leave balances, birthdays, ne
         dateOfJoining: '15/01/2022',
       },
     ],
+    departmentRecords: [
+      { recordId: 'D1', Department: 'Engineering', 'Department Lead': 'Taylor Kim' },
+      { recordId: 'D2', 'Department Name': 'Design', 'Department Code': 'DES' },
+    ],
     performanceResult: {
       goals: [{ id: 'G1', name: 'Ship Zoho Sync v2', progress: 80, status: 'In Progress', due_date: '31/12/2026' }],
       kras: [{ id: 'K1', name: 'Platform Reliability', weightage: 40 }],
@@ -80,6 +84,9 @@ test('buildPeopleHub normalizes upcoming holidays, leave balances, birthdays, ne
   assert.equal(hub.birthdays.upcoming[0].daysUntil, 12);
   assert.equal(hub.profiles.length, 2);
   assert.equal(hub.profiles[0].birthDayLabel, 'Dec 10');
+  assert.equal(hub.departments.count, 2);
+  assert.equal(hub.departments.list[0].name, 'Design');
+  assert.equal(hub.departments.list[1].head, 'Taylor Kim');
 
   assert.equal(hub.newHires.recent.length, 1);
   assert.equal(hub.newHires.recent[0].name, 'Alex Rivera');

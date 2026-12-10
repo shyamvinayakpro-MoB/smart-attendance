@@ -422,12 +422,86 @@ export function normalizePerformance(performanceResult = null) {
   };
 }
 
+export function normalizeDepartments(departmentRecords = []) {
+  const seen = new Set();
+  const list = [];
+
+  for (let i = 0; i < (departmentRecords || []).length; i += 1) {
+    const item = departmentRecords[i];
+    if (!item || typeof item !== 'object') continue;
+    const rec =
+      item?.Department ||
+      item?.['Department Name'] ||
+      item?.DepartmentName ||
+      item?.Department_Name
+        ? item
+        : Object.values(item || {})[0]?.[0] || item;
+
+    const name = String(
+      rec?.Department ||
+        rec?.['Department Name'] ||
+        rec?.DepartmentName ||
+        rec?.Department_Name ||
+        rec?.Name ||
+        ''
+    ).trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const head = String(
+      rec?.['Department Lead'] ||
+        rec?.['Department Head'] ||
+        rec?.Department_Lead ||
+        rec?.Department_Head ||
+        rec?.DepartmentLead ||
+        rec?.Head ||
+        ''
+    ).trim();
+    const parentDepartment = String(
+      rec?.['Parent Department'] ||
+        rec?.Parent_Department ||
+        rec?.ParentDepartment ||
+        ''
+    ).trim();
+    const code = String(
+      rec?.['Department Code'] ||
+        rec?.Department_Code ||
+        rec?.Code ||
+        ''
+    ).trim();
+    const mailAlias = String(
+      rec?.['Mail Alias'] ||
+        rec?.Mail_Alias ||
+        rec?.MailAlias ||
+        ''
+    ).trim();
+
+    list.push({
+      id: String(rec?.recordId || rec?.Zoho_ID || rec?.DepartmentId || `${name}-${i}`),
+      name,
+      head,
+      parentDepartment,
+      code,
+      mailAlias,
+    });
+  }
+
+  list.sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    count: list.length,
+    list,
+  };
+}
+
 export function buildPeopleHub({
   todayIso,
   holidays = [],
   leaveEntries = [],
   leaveBalances = [],
   directoryRecords = [],
+  departmentRecords = [],
   performanceResult = null,
 }) {
   const dirNormalized = normalizeDirectoryPeople({ directoryRecords, todayIso });
@@ -435,6 +509,7 @@ export function buildPeopleHub({
   return {
     todayIso,
     profiles: dirNormalized.profiles,
+    departments: normalizeDepartments(departmentRecords),
     holidays: normalizeHolidaysList(holidays, todayIso),
     leaveTracker: normalizeLeaveTracker({ leaveEntries, leaveBalances, todayIso }),
     birthdays: dirNormalized.birthdays,

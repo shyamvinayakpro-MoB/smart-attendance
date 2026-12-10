@@ -111,6 +111,18 @@ export default function SettingsScreen({
             </div>
           </div>
           <div>
+            <div style={{ fontSize: 11.5, color: 'var(--on-surface-variant)' }}>Department</div>
+            <div className="wrap-anywhere" style={{ fontSize: 13.5, fontWeight: 600, marginTop: 2 }}>
+              {connectedUser?.department || '—'}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: 11.5, color: 'var(--on-surface-variant)' }}>Designation</div>
+            <div className="wrap-anywhere" style={{ fontSize: 13.5, fontWeight: 600, marginTop: 2 }}>
+              {connectedUser?.designation || '—'}
+            </div>
+          </div>
+          <div>
             <div style={{ fontSize: 11.5, color: 'var(--on-surface-variant)' }}>Zoho Data Center</div>
             <div className="mono wrap-anywhere" style={{ fontSize: 13.5, fontWeight: 600, marginTop: 2 }}>
               zoho.{config?.dc || 'com'}

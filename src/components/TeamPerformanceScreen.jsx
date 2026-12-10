@@ -1,8 +1,11 @@
-import { Building2, Cake, KeyRound, Target, UserPlus } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Building2, Cake, KeyRound, Layers, Target, UserPlus } from 'lucide-react';
 import UserAvatar from './UserAvatar.jsx';
 
 export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
+  const [deptSearch, setDeptSearch] = useState('');
   const profiles = peopleHub?.profiles || [];
+  const departments = peopleHub?.departments || { count: 0, list: [] };
   const birthdays = peopleHub?.birthdays || {
     today: [],
     upcoming: [],
@@ -31,6 +34,19 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
   const shownBirthdays =
     nearbyBirthdays.length > 0 ? nearbyBirthdays : (birthdays.nextYearRound || []);
   const isSelfOnlyDirectory = (birthdays.directoryCount || profiles.length) <= 1;
+
+  const filteredDepartments = useMemo(() => {
+    const q = deptSearch.trim().toLowerCase();
+    const list = departments.list || [];
+    if (!q) return list;
+    return list.filter(
+      (d) =>
+        d.name.toLowerCase().includes(q) ||
+        d.head?.toLowerCase().includes(q) ||
+        d.parentDepartment?.toLowerCase().includes(q) ||
+        d.code?.toLowerCase().includes(q)
+    );
+  }, [departments.list, deptSearch]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -87,6 +103,12 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
 
                 <div className="grid-4" style={{ gap: 12 }}>
                   <div>
+                    <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Department</div>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, marginTop: 2 }}>
+                      {[p.department, p.subDepartment].filter(Boolean).join(' · ') || '—'}
+                    </div>
+                  </div>
+                  <div>
                     <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Email</div>
                     <div className="mono wrap-anywhere" style={{ fontSize: 12.5, fontWeight: 600, marginTop: 2 }}>
                       {p.email || '—'}
@@ -135,6 +157,68 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
                     </div>
                   </div>
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Organization Departments Directory */}
+      <section className="card">
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
+              <Layers size={16} color="var(--primary)" />
+              Departments ({departments.count || 0})
+            </h2>
+            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--on-surface-variant)' }}>
+              Organization departments synced from Zoho People
+            </p>
+          </div>
+          {(departments.list || []).length > 3 && (
+            <input
+              type="search"
+              className="input"
+              style={{ maxWidth: 240 }}
+              placeholder="Filter departments…"
+              aria-label="Filter departments"
+              value={deptSearch}
+              onChange={(e) => setDeptSearch(e.target.value)}
+            />
+          )}
+        </div>
+
+        {(departments.list || []).length === 0 ? (
+          <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)' }}>
+            No organization departments returned by Zoho People yet.
+          </div>
+        ) : filteredDepartments.length === 0 ? (
+          <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)' }}>
+            No departments match &ldquo;{deptSearch}&rdquo;.
+          </div>
+        ) : (
+          <div className="grid-3" style={{ gap: 10 }}>
+            {filteredDepartments.map((dept) => (
+              <div
+                key={dept.id}
+                style={{
+                  padding: 12,
+                  borderRadius: 10,
+                  background: 'var(--surface-low)',
+                  border: '1px solid var(--outline-variant)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                  <strong style={{ fontSize: 13.5 }}>{dept.name}</strong>
+                  {dept.code && <span className="status-pill neutral mono">{dept.code}</span>}
+                </div>
+                {(dept.head || dept.parentDepartment || dept.mailAlias) && (
+                  <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12, color: 'var(--on-surface-variant)' }}>
+                    {dept.head && <div>Lead: <strong style={{ color: 'var(--on-surface)' }}>{dept.head}</strong></div>}
+                    {dept.parentDepartment && <div>Parent: {dept.parentDepartment}</div>}
+                    {dept.mailAlias && <div className="mono wrap-anywhere">{dept.mailAlias}</div>}
+                  </div>
+                )}
               </div>
             ))}
           </div>

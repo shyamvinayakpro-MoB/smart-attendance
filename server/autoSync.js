@@ -3,6 +3,7 @@ import path from 'node:path';
 import { getConfig, updateConfig } from './configStore.js';
 import {
   fetchAttendanceEntries,
+  fetchDepartments,
   fetchEmployeesDirectory,
   fetchHolidays,
   fetchLeaveBalanceAndTypes,
@@ -98,7 +99,15 @@ export async function runSyncNow(trigger = 'auto') {
   const yearEnd = `${anchorYear}-12-31`;
 
   try {
-    const [reportResult, leaveEntries, holidayEntries, yearLeaveEntries, yearHolidayEntries, employeeDirectory] = await Promise.all([
+    const [
+      reportResult,
+      leaveEntries,
+      holidayEntries,
+      yearLeaveEntries,
+      yearHolidayEntries,
+      employeeDirectory,
+      departmentRecords,
+    ] = await Promise.all([
       fetchUserAttendanceReport({
         sdate: oldestStart,
         edate: newestEnd,
@@ -121,6 +130,7 @@ export async function runSyncNow(trigger = 'auto') {
         edate: yearEnd,
       }).catch(() => []),
       fetchEmployeesDirectory(),
+      fetchDepartments().catch(() => []),
     ]);
 
     if (cfg.signedInUser?.email && !employeeDirectory.has(cfg.signedInUser.email)) {
@@ -237,6 +247,7 @@ export async function runSyncNow(trigger = 'auto') {
       leaveEntries: yearLeaveEntries.length > 0 ? yearLeaveEntries : leaveEntries,
       leaveBalances,
       directoryRecords: Array.from(employeeDirectory.values()),
+      departmentRecords,
       performanceResult,
     });
 
