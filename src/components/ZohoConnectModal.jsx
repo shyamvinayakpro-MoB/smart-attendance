@@ -222,13 +222,17 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
               </div>
             )}
 
-            <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 0, lineHeight: 1.5 }}>
+            <p style={{ fontSize: 13, color: 'var(--on-surface-variant)', marginTop: 0, lineHeight: 1.5 }}>
               In the{' '}
               <a href="https://api-console.zoho.com/" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>
                 Zoho API Console <ExternalLink size={12} />
               </a>
               , open your <strong>Self Client</strong> or <strong>Server-based App</strong> (Redirect URI:{' '}
-              <code className="mono">{config?.redirectUri}</code>) and use scopes:
+              <code className="mono wrap-anywhere">
+                {typeof window !== 'undefined' && window.location.origin.startsWith('http')
+                  ? `${window.location.origin}/api/zoho/oauth/callback`
+                  : config?.redirectUri}
+              </code>) and use scopes:
             </p>
             <pre className="code-box mono">
               ZOHOPEOPLE.attendance.READ,ZOHOPEOPLE.leave.READ,ZOHOPEOPLE.forms.READ,AaaServer.profile.READ
@@ -324,7 +328,7 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
                   </button>
                 </div>
                 <span style={{ fontSize: 11.5, color: 'var(--on-surface-variant)' }}>
-                  Note: Use <strong>Exchange &amp; Go Live</strong> for a Self Client. Only use <strong>Authorize via OAuth</strong> below if you created a Server-based App with Redirect URI <code className="mono">{typeof window !== 'undefined' && window.location.origin.startsWith('http') ? `${window.location.origin}/api/zoho/oauth/callback` : config?.redirectUri}</code>.
+                  Note: Use <strong>Exchange &amp; Go Live</strong> for a Self Client. Only use <strong>Authorize via OAuth</strong> below if you created a Server-based App with Redirect URI <code className="mono wrap-anywhere">{typeof window !== 'undefined' && window.location.origin.startsWith('http') ? `${window.location.origin}/api/zoho/oauth/callback` : config?.redirectUri}</code>.
                 </span>
               </div>
             </div>
