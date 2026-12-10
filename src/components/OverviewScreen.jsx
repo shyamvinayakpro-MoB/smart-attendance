@@ -113,8 +113,8 @@ export default function OverviewScreen({
           </div>
 
           {/* Circular Progress Ring + Breakdown Legend */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-            <div style={{ position: 'relative', width: 112, height: 112 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 20 }}>
+            <div style={{ position: 'relative', width: 112, height: 112, flexShrink: 0 }}>
               <svg width="112" height="112" viewBox="0 0 112 112" style={{ transform: 'rotate(-90deg)' }}>
                 <circle
                   cx="56"
@@ -177,7 +177,9 @@ export default function OverviewScreen({
             className="mono"
             style={{
               display: 'flex',
+              flexWrap: 'wrap',
               justifyContent: 'space-between',
+              gap: '4px 12px',
               fontSize: 11,
               color: 'var(--on-surface-variant)',
               marginBottom: 6,
@@ -247,7 +249,7 @@ export default function OverviewScreen({
       <div className="grid-2-asym">
         {/* Left: Today's Activity */}
         <section className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 18 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 18 }}>
             <div>
               <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Today&apos;s Activity</h2>
               <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--on-surface-variant)' }}>

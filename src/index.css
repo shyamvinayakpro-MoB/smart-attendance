@@ -80,6 +80,7 @@ body {
   background: var(--surface);
   color: var(--on-surface);
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
@@ -88,10 +89,17 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.wrap-anywhere {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 /* App Shell */
 .layout-shell {
   display: flex;
   min-height: 100vh;
+  max-width: 100%;
+  overflow-x: clip;
   background: var(--surface);
 }
 
@@ -410,12 +418,20 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.link-btn svg {
+  flex-shrink: 0;
 }
 
 .link-btn:hover { text-decoration: underline; }
 
 .input,
 .select {
+  max-width: 100%;
+  min-width: 0;
   height: 36px;
   background: var(--surface-lowest);
   color: var(--on-surface);
@@ -426,6 +442,11 @@ body {
   outline: none;
 }
 
+.field .input,
+.field .select {
+  width: 100%;
+}
+
 .input:focus,
 .select:focus {
   border-color: var(--primary-container);
@@ -434,6 +455,8 @@ body {
 /* Segmented Controls */
 .segmented {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   padding: 3px;
   background: var(--surface-low);
   border: 1px solid var(--outline-variant);
@@ -502,6 +525,16 @@ body {
   gap: 16px;
 }
 
+.grid-2-asym > *,
+.grid-8-4 > *,
+.grid-6 > *,
+.grid-5 > *,
+.grid-4 > *,
+.grid-3 > *,
+.grid-2 > * {
+  min-width: 0;
+}
+
 .mobile-menu-btn {
   display: none;
 }
@@ -567,6 +600,22 @@ body {
   .layout-shell {
     padding-bottom: 64px;
   }
+  .top-header {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+    gap: 8px;
+  }
+  .header-title-group {
+    min-width: 0;
+    gap: 8px;
+  }
+  .header-h1 {
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .header-divider,
+  .header-context {
+    display: none;
+  }
   .page-content {
     padding: 12px;
   }
@@ -575,15 +624,27 @@ body {
   }
   .grid-6,
   .grid-5,
-  .grid-4,
-  .grid-3,
-  .grid-2 {
+  .grid-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
+  .grid-3,
+  .grid-2,
+  .form-grid,
   .grid-2-asym,
   .grid-8-4 {
     grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .seg-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  .modal-backdrop {
+    padding: 12px;
+  }
+  .modal-card {
+    padding: 16px;
   }
   .weekly-five-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
@@ -904,7 +965,7 @@ tr.clickable-row.selected { background: var(--surface-low); }
   gap: 14px;
 }
 
-.field { display: flex; flex-direction: column; gap: 5px; }
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .field.full { grid-column: 1 / -1; }
 .field label { font-size: 12px; font-weight: 600; color: var(--on-surface-variant); }
 
@@ -928,6 +989,10 @@ tr.clickable-row.selected { background: var(--surface-low); }
   margin-bottom: 16px;
   font-size: 13px;
   border: 1px solid var(--outline-variant);
+}
+
+.alert-banner svg {
+  flex-shrink: 0;
 }
 
 .alert-banner.error { background: var(--error-bg); color: var(--error-text); border-color: var(--error-dot); }

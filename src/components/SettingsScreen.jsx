@@ -99,25 +99,25 @@ export default function SettingsScreen({
         <div className="grid-2" style={{ marginBottom: 16 }}>
           <div>
             <div style={{ fontSize: 11.5, color: 'var(--on-surface-variant)' }}>Employee Email</div>
-            <div className="mono" style={{ fontSize: 13.5, fontWeight: 600, marginTop: 2 }}>
+            <div className="mono wrap-anywhere" style={{ fontSize: 13.5, fontWeight: 600, marginTop: 2 }}>
               {connectedUser?.email || config?.employeeEmail || '—'}
             </div>
           </div>
           <div>
             <div style={{ fontSize: 11.5, color: 'var(--on-surface-variant)' }}>Employee ID</div>
-            <div className="mono" style={{ fontSize: 13.5, fontWeight: 600, marginTop: 2 }}>
+            <div className="mono wrap-anywhere" style={{ fontSize: 13.5, fontWeight: 600, marginTop: 2 }}>
               {connectedUser?.empId || '—'}
             </div>
           </div>
           <div>
             <div style={{ fontSize: 11.5, color: 'var(--on-surface-variant)' }}>Zoho Data Center</div>
-            <div className="mono" style={{ fontSize: 13.5, fontWeight: 600, marginTop: 2 }}>
+            <div className="mono wrap-anywhere" style={{ fontSize: 13.5, fontWeight: 600, marginTop: 2 }}>
               zoho.{config?.dc || 'com'}
             </div>
           </div>
           <div>
             <div style={{ fontSize: 11.5, color: 'var(--on-surface-variant)' }}>Last Synchronization</div>
-            <div className="mono" style={{ fontSize: 13.5, fontWeight: 600, marginTop: 2 }}>
+            <div className="mono wrap-anywhere" style={{ fontSize: 13.5, fontWeight: 600, marginTop: 2 }}>
               {formatRelativeSync(meta?.lastSyncedAt)}
             </div>
           </div>
@@ -128,8 +128,8 @@ export default function SettingsScreen({
             className={`alert-banner ${tokenHealth.requiresReauth ? 'error' : 'success'}`}
             style={{ marginBottom: 16 }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
-              <CheckCircle2 size={15} />
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12.5 }}>
+              <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 2 }} />
               <span>
                 <strong>Token Auto-Renewal:</strong>{' '}
                 {tokenHealth.requiresReauth
@@ -294,7 +294,7 @@ export default function SettingsScreen({
               <input
                 id="pref-server-url"
                 className="input mono"
-                style={{ flex: 1, minWidth: 220 }}
+                style={{ flex: '1 1 200px', minWidth: 0 }}
                 type="url"
                 placeholder="https://your-smart-attendance-url"
                 value={serverUrlInput}
