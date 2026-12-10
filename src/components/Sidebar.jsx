@@ -1,7 +1,6 @@
 import {
   Activity,
   BarChart2,
-  Building2,
   Calendar,
   CalendarCheck,
   Clock3,
@@ -12,7 +11,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
-  Users,
 } from 'lucide-react';
 
 const NAV_GROUPS = [
@@ -27,13 +25,6 @@ const NAV_GROUPS = [
       { id: 'weekly', label: 'Weekly Analytics', icon: BarChart2 },
       { id: 'leaves', label: 'Leave & Holidays', icon: Palmtree },
       { id: 'reports', label: 'Reports', icon: FileText },
-    ],
-  },
-  {
-    title: 'Team & Org',
-    items: [
-      { id: 'team', label: 'Team', icon: Users },
-      { id: 'organization', label: 'Organization', icon: Building2 },
     ],
   },
   {

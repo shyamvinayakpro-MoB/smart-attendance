@@ -257,20 +257,55 @@ function computeNextAnnualDate(todayIso, month, day) {
   };
 }
 
+function areSamePerson(a, b) {
+  if (!a || !b) return false;
+  const aErec = String(a.erecno || '').trim().toLowerCase();
+  const bErec = String(b.erecno || '').trim().toLowerCase();
+  const aId = String(a.empId || '').trim().toLowerCase();
+  const bId = String(b.empId || '').trim().toLowerCase();
+  const aEmail = String(a.email || '').trim().toLowerCase();
+  const bEmail = String(b.email || '').trim().toLowerCase();
+  const aName = String(a.name || '').trim().toLowerCase();
+  const bName = String(b.name || '').trim().toLowerCase();
+
+  if (aErec && bErec && aErec === bErec) return true;
+  if (aId && bId && aId === bId) return true;
+  if ((aErec && bId && aErec === bId) || (bErec && aId && bErec === aId)) return true;
+  if (aEmail && bEmail) return aEmail === bEmail;
+  if (aId && bId && aId !== bId) {
+    const isCrossFormatId =
+      /^\d{10,}$/.test(aId) || /^\d{10,}$/.test(bId) || aId.includes(' ') || bId.includes(' ');
+    if (!isCrossFormatId) return false;
+  }
+  if (aName && bName) {
+    if (aName === bName) return true;
+    if (bId && aName === `${bName} ${bId}`) return true;
+    if (aId && bName === `${aName} ${aId}`) return true;
+  }
+  return false;
+}
+
 export function normalizeDirectoryPeople({ directoryRecords = [], todayIso, newHireWindowDays = 90 }) {
-  const unique = new Map();
+  const employees = [];
   for (const emp of directoryRecords) {
     if (!emp) continue;
     const key = emp.empId || emp.email || emp.name;
-    if (!key || unique.has(key)) continue;
+    if (!key) continue;
     const status = String(emp.employeeStatus || '').toLowerCase();
     if (status.includes('terminat') || status.includes('exit') || status.includes('inactive')) {
       continue;
     }
-    unique.set(key, emp);
+    const existingIdx = employees.findIndex((existing) => areSamePerson(emp, existing));
+    if (existingIdx !== -1) {
+      // Backfill missing metadata onto the primary rich record if newly discovered
+      const cur = employees[existingIdx];
+      if (!cur.email && emp.email) cur.email = emp.email;
+      if (!cur.workGroup && emp.workGroup) cur.workGroup = emp.workGroup;
+      if (!cur.erecno && emp.erecno) cur.erecno = emp.erecno;
+      continue;
+    }
+    employees.push({ ...emp });
   }
-
-  const employees = Array.from(unique.values());
   const birthdays = [];
   let hasDobField = false;
   const newHires = [];
@@ -380,6 +415,7 @@ export function normalizeDirectoryPeople({ directoryRecords = [], todayIso, newH
       employeeType: emp.employeeType || '',
       workPhone: emp.workPhone || '',
       experience: emp.experience || '',
+      workGroup: emp.workGroup || '',
       employeeStatus: emp.employeeStatus || 'Active',
       birthDayLabel: dobMonthDay,
       joiningDateLabel: joinLabel,
@@ -673,6 +709,58 @@ export function normalizeApprovals(permissionApprovals = []) {
   };
 }
 
+function isSameEmployee(candidate, currentUser) {
+  return areSamePerson(candidate, currentUser);
+}
+
+export function normalizeWorkGroups(teamWorkGroups = null, currentUser = null) {
+  if (!teamWorkGroups) {
+    return {
+      status: 'empty',
+      errorMessage: null,
+      teams: [],
+      sourceCounts: {},
+    };
+  }
+  const rawProjects = Array.isArray(teamWorkGroups.projects) ? teamWorkGroups.projects : [];
+  const teams = rawProjects.map((proj, idx) => {
+    const members = (proj.members || []).map((m) => ({
+      empId: String(m.empId || ''),
+      email: String(m.email || '').toLowerCase(),
+      name: String(m.name || m.email || m.empId || 'Team Member'),
+      role: String(m.role || m.designation || 'Member'),
+      department: String(m.department || ''),
+      isSelf: isSameEmployee(m, currentUser),
+      avatarUrl: m.empId ? `/api/zoho/avatar?empId=${encodeURIComponent(m.empId)}` : null,
+    }));
+    const colleaguesOnly = members.filter((m) => !m.isSelf);
+    return {
+      id: String(proj.id || proj.name || `group-${idx}`),
+      name: String(proj.name || 'Work Group').trim(),
+      clientName: String(proj.clientName || '').trim(),
+      head: String(proj.head || '').trim(),
+      status: String(proj.status || 'Active').trim(),
+      memberCount: Number(proj.memberCount || members.length || 0),
+      colleagueCount: colleaguesOnly.length,
+      members,
+    };
+  });
+
+  const status =
+    teams.length > 0
+      ? 'connected'
+      : teamWorkGroups.workGroupsPermissionDenied
+        ? 'scope_required'
+        : 'empty';
+
+  return {
+    status,
+    errorMessage: teamWorkGroups.workGroupsErrorMessage || null,
+    teams,
+    sourceCounts: teamWorkGroups.sourceCounts || {},
+  };
+}
+
 export function buildPeopleHub({
   todayIso,
   holidays = [],
@@ -683,6 +771,8 @@ export function buildPeopleHub({
   performanceResult = null,
   dashboardHome = null,
   permissionApprovals = [],
+  teamWorkGroups = null,
+  currentUser = null,
   primaryDepartment = '',
 }) {
   const widgetDirRecords = Array.isArray(dashboardHome?.widgetBirthdays)
@@ -704,21 +794,61 @@ export function buildPeopleHub({
       }))
     : [];
 
-  const mergedDir = [...(directoryRecords || []), ...widgetDirRecords.filter((w) => w.name)];
+  // Extract any non-self colleagues exposed via Zoho v3/v2 leave entries (e.g., team leave calendar)
+  const leaveColleagueRecords = [];
+  for (const raw of leaveEntries || []) {
+    const empObj = raw?.employee && typeof raw.employee === 'object' ? raw.employee : null;
+    if (!empObj) continue;
+    const empId = String(empObj?.empId || empObj?.employee_id || empObj?.id || '').trim();
+    const email = String(empObj?.email || empObj?.emailId || '').trim().toLowerCase();
+    const name = String(empObj?.name || empObj?.full_name || '').trim();
+    if (!name && !email && !empId) continue;
+    leaveColleagueRecords.push({
+      empId: empId || email || name,
+      email,
+      name: name || email || empId,
+      department: String(empObj?.department || '').trim(),
+      designation: String(empObj?.designation || '').trim(),
+      employeeStatus: 'Active',
+    });
+  }
+
+  const mergedDir = [
+    ...(directoryRecords || []),
+    ...widgetDirRecords.filter((w) => w.name),
+    ...leaveColleagueRecords,
+  ];
   const dirNormalized = normalizeDirectoryPeople({ directoryRecords: mergedDir, todayIso });
   const deptName = primaryDepartment || dirNormalized.profiles?.[0]?.department || '';
+  const colleagues = dirNormalized.profiles.filter((p) => !isSameEmployee(p, currentUser));
   const teamMembers = deptName
     ? dirNormalized.profiles.filter(
         (p) => String(p.department || '').toLowerCase() === deptName.toLowerCase()
       )
     : dirNormalized.profiles;
+  const teamColleagues = teamMembers.filter((p) => !isSameEmployee(p, currentUser));
+  const workGroups = normalizeWorkGroups(teamWorkGroups, currentUser);
 
   return {
     todayIso,
     profiles: dirNormalized.profiles,
+    colleagues,
+    workGroups,
+    teamOverview: {
+      colleaguesCount: colleagues.length,
+      workGroupsCount: workGroups.teams.length,
+      accessMode:
+        colleagues.length > 0 || workGroups.teams.length > 0
+          ? 'team'
+          : workGroups.status === 'scope_required'
+            ? 'scope_required'
+            : 'self_only',
+      sourceCounts: workGroups.sourceCounts,
+    },
     teamDepartment: {
       departmentName: deptName,
       members: teamMembers,
+      colleagues: teamColleagues,
     },
     departments: normalizeDepartments(departmentRecords, dirNormalized.profiles),
     holidays: normalizeHolidaysList(holidays, todayIso),

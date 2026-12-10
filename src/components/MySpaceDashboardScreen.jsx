@@ -80,8 +80,8 @@ export default function MySpaceDashboardScreen({
                 </div>
               </div>
             </div>
-            <button type="button" className="link-btn" onClick={() => onNavigate('team')}>
-              Team profile
+            <button type="button" className="link-btn" onClick={() => onNavigate('settings')}>
+              Settings
             </button>
           </div>
 
@@ -334,9 +334,6 @@ export default function MySpaceDashboardScreen({
               <Cake size={15} color="var(--primary)" />
               Birthdays
             </h2>
-            <button type="button" className="link-btn" onClick={() => onNavigate('team')}>
-              Team view
-            </button>
           </div>
           {displayBirthdays.length === 0 ? (
             <div style={{ fontSize: 13, color: 'var(--on-surface-variant)' }}>No birthdays available.</div>
@@ -377,9 +374,6 @@ export default function MySpaceDashboardScreen({
               <Award size={15} color="var(--primary)" />
               Work Anniversaries
             </h2>
-            <button type="button" className="link-btn" onClick={() => onNavigate('team')}>
-              Team view
-            </button>
           </div>
           {displayAnniversaries.length === 0 ? (
             <div style={{ fontSize: 13, color: 'var(--on-surface-variant)' }}>No work anniversaries available.</div>
@@ -425,9 +419,6 @@ export default function MySpaceDashboardScreen({
               <UserPlus size={15} color="var(--primary)" />
               New Hires
             </h2>
-            <button type="button" className="link-btn" onClick={() => onNavigate('team')}>
-              Directory
-            </button>
           </div>
           {newHires.length === 0 ? (
             <div style={{ fontSize: 13, color: 'var(--on-surface-variant)' }}>
@@ -466,9 +457,6 @@ export default function MySpaceDashboardScreen({
               <Megaphone size={15} color="var(--primary)" />
               Announcements
             </h2>
-            <button type="button" className="link-btn" onClick={() => onNavigate('organization')}>
-              Organization
-            </button>
           </div>
           {announcements.status === 'scope_required' ? (
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--on-surface-variant)' }}>
@@ -503,9 +491,6 @@ export default function MySpaceDashboardScreen({
               <Target size={15} color="var(--primary)" />
               Performance Goals &amp; KRAs
             </h2>
-            <button type="button" className="link-btn" onClick={() => onNavigate('organization')}>
-              View details
-            </button>
           </div>
           {performance.status === 'scope_required' ? (
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--on-surface-variant)' }}>

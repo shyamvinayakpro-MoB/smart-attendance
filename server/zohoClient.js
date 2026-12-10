@@ -526,6 +526,30 @@ function isZohoErrorPayload(rec) {
   return Boolean(rec.errorcode !== undefined || rec['Response status'] !== undefined);
 }
 
+function isScopeOrPermError(msg = '') {
+  const low = String(msg).toLowerCase();
+  return (
+    low.includes('401') ||
+    low.includes('403') ||
+    low.includes('scope') ||
+    low.includes('oauth') ||
+    low.includes('unauthorized') ||
+    low.includes('access denied') ||
+    low.includes('permission') ||
+    low.includes('7218')
+  );
+}
+
+function extractZohoListPayload(payload) {
+  const rawRes = payload?.response?.result ?? payload?.data ?? payload?.result;
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(rawRes)) return rawRes;
+  if (rawRes && typeof rawRes === 'object') {
+    return Object.values(rawRes).flatMap((v) => (Array.isArray(v) ? v : [v]));
+  }
+  return [];
+}
+
 function unwrapEmployeeItem(item) {
   if (!item || typeof item !== 'object') return null;
   if (
@@ -627,27 +651,57 @@ export async function fetchEmployeesDirectory() {
       const payload = await zohoFetch(
         `/people/api/forms/P_EmployeeView/records?sIndex=${sIndex}&limit=200`
       );
-      const batch = Array.isArray(payload)
-        ? payload
-        : Array.isArray(payload?.response?.result)
-          ? payload.response.result
-          : [];
+      const batch = extractZohoListPayload(payload).filter((item) => !isZohoErrorPayload(item));
       allRecords.push(...batch);
       if (batch.length < 200) break;
     }
 
+    // If P_EmployeeView returned only self (<=1), discover alternative Employee form views cleanly
+    if (allRecords.length <= 1) {
+      try {
+        const viewsPayload = await zohoFetch('/people/api/forms/employee/views');
+        const viewList = extractZohoListPayload(viewsPayload)
+          .map((v) => v?.viewName || v?.ViewName)
+          .filter((name) => name && name !== 'P_EmployeeView');
+        if (viewList.length > 0) {
+          console.log('[zohoClient] employee/views discovered:', viewList.join(','));
+        }
+        for (const viewName of viewList.slice(0, 5)) {
+          try {
+            const altPayload = await zohoFetch(
+              `/people/api/forms/${encodeURIComponent(viewName)}/records?viewName=${encodeURIComponent(viewName)}&sIndex=1&rec_limit=200`
+            );
+            const batch = extractZohoListPayload(altPayload).filter((item) => !isZohoErrorPayload(item));
+            if (batch.length > allRecords.length) {
+              console.log(`[zohoClient] employee alt view (${viewName}) count=${batch.length}`);
+              allRecords.push(...batch);
+              if (batch.length > 1) break;
+            }
+          } catch {
+            // view might also be restricted
+          }
+        }
+      } catch {
+        // view discovery optional
+      }
+    }
+
     const cfg = getConfig();
     const map = new Map();
+    const primaryCountHint = allRecords.length;
     for (const item of allRecords) {
       const entry = mapZohoEmployeeRecord(
         item,
         cfg.dc,
-        allRecords.length === 1 ? cfg.employeeEmail || '' : ''
+        primaryCountHint === 1 ? cfg.employeeEmail || '' : ''
       );
       if (!entry) continue;
-      if (entry.empId) map.set(entry.empId, entry);
-      if (entry.email) map.set(entry.email, entry);
-      if (allRecords.length === 1) map.set('*', entry);
+      if (entry.empId && !map.has(entry.empId)) map.set(entry.empId, entry);
+      if (entry.email && !map.has(entry.email)) map.set(entry.email, entry);
+    }
+    if (map.size === 1) {
+      const only = Array.from(map.values())[0];
+      map.set('*', only);
     }
     return map;
   } catch (err) {
@@ -869,19 +923,6 @@ export async function fetchPerformanceInsights({ empId, erecno, emailId } = {}) 
   };
   const candidates = [empId, erecno, emailId].filter(Boolean);
 
-  function isScopeOrPermError(msg = '') {
-    const low = String(msg).toLowerCase();
-    return (
-      low.includes('401') ||
-      low.includes('403') ||
-      low.includes('scope') ||
-      low.includes('oauth') ||
-      low.includes('unauthorized') ||
-      low.includes('access denied') ||
-      low.includes('permission')
-    );
-  }
-
   // 1. Employee Goals
   for (const id of candidates) {
     try {
@@ -961,25 +1002,11 @@ export async function fetchDashboardHomeDetails() {
     widgetBirthdays: [],
   };
 
-  function isScopeOrPerm(msg = '') {
-    const low = String(msg).toLowerCase();
-    return (
-      low.includes('401') ||
-      low.includes('403') ||
-      low.includes('scope') ||
-      low.includes('oauth') ||
-      low.includes('unauthorized') ||
-      low.includes('access denied') ||
-      low.includes('permission') ||
-      low.includes('7218')
-    );
-  }
-
   try {
     const payload = await zohoFetch('/people/api/announcement/getAllAnnouncement?startIdx=1');
     if (payload?.response?.status === 1) {
       const msg = payload?.response?.errors?.message || '';
-      if (isScopeOrPerm(msg)) {
+      if (isScopeOrPermError(msg)) {
         output.permissionDenied = true;
         output.errorMessage =
           'Authorize ZOHOPEOPLE.announcement.ALL in Zoho OAuth Settings to view Home Announcements.';
@@ -998,7 +1025,7 @@ export async function fetchDashboardHomeDetails() {
     console.log(`[zohoClient] announcements count=${list.length}`);
   } catch (err) {
     console.warn('[zohoClient] announcements skipped:', err.message);
-    if (isScopeOrPerm(err.message)) {
+    if (isScopeOrPermError(err.message)) {
       output.permissionDenied = true;
       output.errorMessage =
         'Authorize ZOHOPEOPLE.announcement.ALL in Zoho OAuth Settings to view Home Announcements.';
@@ -1029,6 +1056,326 @@ export async function fetchPermissionApprovals() {
     console.warn('[zohoClient] getPermissionApprovals skipped:', err.message);
   }
   return [];
+}
+
+function normalizeProjectMemberEntry(raw, dc, roleLabel = 'Member') {
+  if (!raw || typeof raw !== 'object' || isZohoErrorPayload(raw)) return null;
+  const erecno = String(raw?.erecno || raw?.Zoho_ID || raw?.zoho_id || raw?.id || raw?.userId || '').trim();
+  const empId = String(
+    raw?.empId || raw?.employeeId || raw?.EmployeeID || raw?.emp_id || erecno || ''
+  ).trim();
+  const firstLast = `${raw?.firstName || raw?.FirstName || ''} ${raw?.lastName || raw?.LastName || ''}`.trim();
+  const name = String(
+    raw?.name || raw?.fullName || raw?.employeeName || raw?.userName || firstLast || ''
+  ).trim();
+  const email = String(raw?.email || raw?.emailId || raw?.EmailID || '').trim().toLowerCase();
+  if (!name && !email && !empId) return null;
+  return {
+    erecno,
+    empId: empId || email || name,
+    email,
+    name: name || email || empId,
+    role: String(raw?.role || raw?.designation || raw?.Designation || roleLabel || 'Member').trim(),
+    department: String(raw?.department || raw?.Department || '').trim(),
+    designation: String(raw?.designation || raw?.Designation || raw?.role || '').trim(),
+    photoUrl:
+      empId && dc
+        ? `https://people.zoho.${dc}/api/viewEmployeePhoto?empId=${encodeURIComponent(empId)}`
+        : '',
+  };
+}
+
+function collectProjectMembersFromDetail(rawProj, dc) {
+  const membersMap = new Map();
+  const pushMember = (raw, roleLabel) => {
+    const m = normalizeProjectMemberEntry(raw, dc, roleLabel);
+    if (!m) return;
+    const key = (m.empId || m.email || m.name).toLowerCase();
+    if (!membersMap.has(key)) membersMap.set(key, m);
+  };
+
+  const headList = Array.isArray(rawProj?.projectHead || rawProj?.project_head)
+    ? rawProj?.projectHead || rawProj?.project_head
+    : rawProj?.projectHead || rawProj?.project_head
+      ? [rawProj?.projectHead || rawProj?.project_head]
+      : [];
+  headList.forEach((h) => pushMember(typeof h === 'string' ? { name: h } : h, 'Project Head'));
+
+  const managers = rawProj?.projectManagers || rawProj?.project_managers || rawProj?.managers || [];
+  (Array.isArray(managers) ? managers : [managers]).forEach((m) =>
+    pushMember(typeof m === 'string' ? { name: m } : m, 'Project Manager')
+  );
+
+  const users =
+    rawProj?.projectUsers ||
+    rawProj?.project_users ||
+    rawProj?.users ||
+    rawProj?.assignedUsers ||
+    [];
+  (Array.isArray(users) ? users : [users]).forEach((u) =>
+    pushMember(typeof u === 'string' ? { name: u } : u, 'Team Member')
+  );
+
+  return Array.from(membersMap.values());
+}
+
+async function fetchTimeTrackerProjectsAndMembers(dc) {
+  const state = {
+    permissionDenied: false,
+    errorMessage: null,
+    projects: [],
+  };
+
+  let rawProjects = [];
+  for (const url of ['/people/api/timetracker/getprojects', '/api/v3/time-tracker/projects']) {
+    try {
+      const payload = await zohoFetch(url);
+      if (payload?.response?.status === 1) {
+        const msg = payload?.response?.errors?.message || '';
+        if (isScopeOrPermError(msg)) {
+          state.permissionDenied = true;
+          state.errorMessage =
+            'Authorize ZOHOPEOPLE.timetracker.READ in Zoho OAuth Settings to sync Project Teams & Work Groups.';
+          return state;
+        }
+        continue;
+      }
+      const resObj = payload?.response?.result ?? payload?.data ?? payload?.result;
+      if (Array.isArray(resObj)) {
+        rawProjects = resObj;
+      } else if (resObj && typeof resObj === 'object') {
+        rawProjects = Object.entries(resObj).map(([k, val]) =>
+          val && typeof val === 'object' ? { projectId: k, ...val } : val
+        );
+      }
+      if (rawProjects.length > 0) break;
+    } catch (err) {
+      if (isScopeOrPermError(err.message)) {
+        state.permissionDenied = true;
+        state.errorMessage =
+          'Authorize ZOHOPEOPLE.timetracker.READ in Zoho OAuth Settings to sync Project Teams & Work Groups.';
+        return state;
+      }
+    }
+  }
+
+  for (const proj of rawProjects.slice(0, 12)) {
+    if (!proj || typeof proj !== 'object' || isZohoErrorPayload(proj)) continue;
+    const projectId = String(proj?.projectId || proj?.id || proj?.Zoho_ID || '').trim();
+    const projectName = String(proj?.projectName || proj?.name || proj?.title || 'Project Team').trim();
+    const clientName = String(proj?.clientName || proj?.client?.name || proj?.client || '').trim();
+    let detail = proj;
+    let members = collectProjectMembersFromDetail(proj, dc);
+
+    if (members.length === 0 && projectId) {
+      try {
+        const dPayload = await zohoFetch(
+          `/people/api/timetracker/getprojectdetails?projectId=${encodeURIComponent(projectId)}&isUserCount=true`
+        );
+        const rawDet = dPayload?.response?.result ?? dPayload?.data ?? dPayload?.result;
+        const detObj = Array.isArray(rawDet) ? rawDet[0] : rawDet;
+        if (detObj && typeof detObj === 'object') {
+          detail = { ...proj, ...detObj };
+          members = collectProjectMembersFromDetail(detail, dc);
+        }
+      } catch {
+        // detail call optional per project
+      }
+    }
+
+    const headRaw = detail?.projectHead || detail?.project_head;
+    const headName =
+      typeof headRaw === 'string'
+        ? headRaw
+        : headRaw?.name || detail?.ownerName || '';
+    state.projects.push({
+      id: projectId || projectName,
+      name: projectName,
+      clientName,
+      head: String(headName || '').trim(),
+      status: String(detail?.projectStatus || detail?.status || 'Active').trim(),
+      memberCount: Number(detail?.userCount || detail?.user_count || members.length || 0),
+      members,
+    });
+  }
+
+  if (state.projects.length > 0) {
+    console.log(`[zohoClient] timetracker projects=${state.projects.length}`);
+  }
+  return state;
+}
+
+async function queryEmployeesByField(fieldName, textValue, dc) {
+  const val = String(textValue || '').trim();
+  if (!val) return [];
+  const searchParams = JSON.stringify({
+    searchField: fieldName,
+    searchOperator: 'Is',
+    searchText: val,
+  });
+  try {
+    const payload = await zohoFetch(
+      `/people/api/forms/employee/getRecords?sIndex=1&limit=200&searchParams=${encodeURIComponent(searchParams)}`
+    );
+    if (payload?.response?.status === 1) return [];
+    return extractZohoListPayload(payload)
+      .map((item) => mapZohoEmployeeRecord(item, dc, ''))
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Fetches Zoho Teams & Work Groups across Time Tracker Projects, Attendance/Shift schedules,
+ * Leave Team view, and Reporting-Line peer/subordinate lookups. Never throws on restricted scopes.
+ */
+export async function fetchTeamAndWorkGroups({
+  empId = '',
+  name = '',
+  reportingManager = '',
+  todayIso = '',
+} = {}) {
+  const cfg = getConfig();
+  const dateStr = todayIso || new Date().toISOString().slice(0, 10);
+  const teammateRecords = [];
+  const sourceCounts = {
+    projects: 0,
+    reportingPeers: 0,
+    leaveView: 0,
+    bulkReport: 0,
+    shifts: 0,
+  };
+
+  // 1. Time Tracker Projects / Work Groups
+  const ttState = await fetchTimeTrackerProjectsAndMembers(cfg.dc).catch(() => ({
+    permissionDenied: false,
+    errorMessage: null,
+    projects: [],
+  }));
+  sourceCounts.projects = ttState.projects.length;
+  for (const proj of ttState.projects) {
+    for (const m of proj.members || []) {
+      teammateRecords.push({
+        erecno: m.erecno,
+        empId: m.empId,
+        email: m.email,
+        name: m.name,
+        department: m.department || proj.name,
+        designation: m.designation || m.role,
+        photoUrl: m.photoUrl,
+        workGroup: proj.name,
+      });
+    }
+  }
+
+  // 2. Reporting Manager peers & direct reportees (uses ZOHOPEOPLE.forms.READ / employee.READ)
+  const managerQueries = [];
+  if (reportingManager) {
+    managerQueries.push(queryEmployeesByField('Reporting_To', reportingManager, cfg.dc));
+    // Also try clean name prefix if manager field embeds employee ID e.g. "Jane Doe MARI/102"
+    const cleanMgr = String(reportingManager).replace(/\s+[A-Z]+\/\d+.*$/, '').trim();
+    if (cleanMgr && cleanMgr !== reportingManager) {
+      managerQueries.push(queryEmployeesByField('Reporting_To', cleanMgr, cfg.dc));
+    }
+  }
+  if (name) {
+    managerQueries.push(queryEmployeesByField('Reporting_To', name, cfg.dc));
+  }
+  if (empId) {
+    managerQueries.push(queryEmployeesByField('Reporting_To', empId, cfg.dc));
+  }
+
+  // 3. Optional 1-day bulk attendance report + shift schedules + leave team view
+  const [peerBatches, bulkReportRows, shiftRows, leaveViewRows] = await Promise.all([
+    Promise.all(managerQueries),
+    zohoFetch(
+      `/people/api/attendance/getUserReport?sdate=${dateStr}&edate=${dateStr}&dateFormat=yyyy-MM-dd&startIndex=0`
+    )
+      .then((p) => {
+        if (looksLikeDateMap(p)) return [];
+        const list = extractZohoListPayload(p);
+        return list.length > 1 ? list : [];
+      })
+      .catch(() => []),
+    zohoFetch(`/api/v3/shift/schedules?from_date=${dateStr}&to_date=${dateStr}`)
+      .then((p) => extractZohoListPayload(p))
+      .catch(() => []),
+    zohoFetch(
+      '/people/api/forms/P_ApplyLeaveView/records?viewName=P_ApplyLeaveView&sIndex=1&rec_limit=200'
+    )
+      .then((p) => extractZohoListPayload(p).filter((item) => !isZohoErrorPayload(item)))
+      .catch(() => []),
+  ]);
+
+  for (const batch of peerBatches) {
+    sourceCounts.reportingPeers += batch.length;
+    teammateRecords.push(...batch);
+  }
+
+  sourceCounts.bulkReport = bulkReportRows.length;
+  for (const item of bulkReportRows) {
+    const rec = mapZohoEmployeeRecord(item, cfg.dc, '');
+    if (rec) teammateRecords.push(rec);
+  }
+
+  sourceCounts.shifts = shiftRows.length;
+  for (const item of shiftRows) {
+    const emp = item?.employee || item;
+    const m = normalizeProjectMemberEntry(emp, cfg.dc, item?.shiftName || 'Shift Member');
+    if (m) {
+      teammateRecords.push({
+        erecno: m.erecno,
+        empId: m.empId,
+        email: m.email,
+        name: m.name,
+        department: m.department,
+        designation: m.designation,
+        photoUrl: m.photoUrl,
+      });
+    }
+  }
+
+  sourceCounts.leaveView = leaveViewRows.length;
+  const distinctLeaveEmpKeys = new Set();
+  for (const item of leaveViewRows) {
+    const rec = unwrapEmployeeItem(item);
+    if (!rec || isZohoErrorPayload(rec)) continue;
+    const rawEmpStr = String(
+      rec?.Employee || rec?.EmployeeName || rec?.['Employee Name'] || rec?.FirstName || ''
+    ).trim();
+    const trailingMatch = rawEmpStr.match(
+      /^(.+?)\s+([A-Z0-9]+(?:\/[A-Z0-9-]+){1,3}|[A-Z]{2,}-\d+|EMP\d+)$/i
+    );
+    const parsedName = trailingMatch ? trailingMatch[1].trim() : rawEmpStr;
+    const parsedEmpId = trailingMatch ? trailingMatch[2].trim() : '';
+    const idStr = String(
+      rec?.EmployeeID || rec?.['Employee ID'] || rec?.['Employee.ID'] || parsedEmpId || rec?.erecno || ''
+    ).trim();
+    const emailStr = String(rec?.EmailID || rec?.['Email ID'] || '').trim().toLowerCase();
+    if (parsedName || idStr || emailStr) {
+      distinctLeaveEmpKeys.add((idStr || emailStr || parsedName).toLowerCase());
+      teammateRecords.push({
+        erecno: String(rec?.erecno || ''),
+        empId: idStr || emailStr || parsedName,
+        email: emailStr,
+        name: parsedName || emailStr || idStr,
+        department: String(rec?.Department || ''),
+        designation: String(rec?.Designation || ''),
+      });
+    }
+  }
+  sourceCounts.distinctLeaveEmployees = distinctLeaveEmpKeys.size;
+
+  console.log('[zohoClient] fetchTeamAndWorkGroups sources:', JSON.stringify(sourceCounts));
+
+  return {
+    workGroupsPermissionDenied: ttState.permissionDenied,
+    workGroupsErrorMessage: ttState.errorMessage,
+    projects: ttState.projects,
+    teammates: teammateRecords,
+    sourceCounts,
+  };
 }
 
 const avatarCache = new Map();

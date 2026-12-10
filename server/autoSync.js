@@ -13,6 +13,7 @@ import {
   fetchLeaveEntries,
   fetchPerformanceInsights,
   fetchPermissionApprovals,
+  fetchTeamAndWorkGroups,
   fetchUserAttendanceReport,
   getTokenHealth,
 } from './zohoClient.js';
@@ -219,7 +220,15 @@ export async function runSyncNow(trigger = 'auto') {
       (primaryEmp?.empId ? employeeDirectory.get(primaryEmp.empId) : null) ||
       null;
 
-    const [leaveBalances, performanceResult, fallbackUserHolidays, deptMembers, dashboardHome, permissionApprovals] = await Promise.all([
+    const [
+      leaveBalances,
+      performanceResult,
+      fallbackUserHolidays,
+      deptMembers,
+      dashboardHome,
+      permissionApprovals,
+      teamWorkGroups,
+    ] = await Promise.all([
       fetchLeaveBalanceAndTypes({
         erecno: primaryDirEntry?.erecno,
         userId: primaryEmp?.empId,
@@ -240,6 +249,12 @@ export async function runSyncNow(trigger = 'auto') {
       fetchDepartmentMembers(primaryDirEntry?.department || primaryEmp?.department).catch(() => []),
       fetchDashboardHomeDetails().catch(() => null),
       fetchPermissionApprovals().catch(() => []),
+      fetchTeamAndWorkGroups({
+        empId: primaryEmp?.empId || primaryDirEntry?.empId || '',
+        name: primaryDirEntry?.name || primaryEmp?.name || '',
+        reportingManager: primaryDirEntry?.reportingManager || '',
+        todayIso: anchorDate,
+      }).catch(() => null),
     ]);
 
     const fallbackDeptId = deptMembers.find((m) => m.departmentId)?.departmentId || primaryDirEntry?.departmentId;
@@ -260,6 +275,7 @@ export async function runSyncNow(trigger = 'auto') {
     const mergedDirectoryRecords = [
       ...Array.from(employeeDirectory.values()),
       ...deptMembers,
+      ...(teamWorkGroups?.teammates || []),
     ];
 
     normalized.peopleHub = buildPeopleHub({
@@ -272,6 +288,12 @@ export async function runSyncNow(trigger = 'auto') {
       performanceResult,
       dashboardHome,
       permissionApprovals,
+      teamWorkGroups,
+      currentUser: {
+        empId: primaryEmp?.empId || primaryDirEntry?.empId || '',
+        email: primaryEmp?.email || primaryDirEntry?.email || cfg.employeeEmail || cfg.signedInUser?.email || '',
+        name: primaryDirEntry?.name || primaryEmp?.name || '',
+      },
       primaryDepartment: primaryDirEntry?.department || primaryEmp?.department || '',
     });
 

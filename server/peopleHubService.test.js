@@ -160,3 +160,121 @@ test('buildPeopleHub normalizes Zoho Home Dashboard announcements and widget bir
   assert.equal(hub.approvals.count, 1);
   assert.equal(hub.approvals.pendingCount, 1);
 });
+
+test('buildPeopleHub excludes self from colleagues and normalizes workGroups teams', () => {
+  const hub = buildPeopleHub({
+    todayIso: '2026-12-10',
+    directoryRecords: [
+      {
+        empId: 'KOC-6105',
+        email: 'shyam@example.com',
+        name: 'Shyam Vinayak',
+        department: 'Mobile Apps',
+        designation: 'Senior Engineer',
+        employeeStatus: 'Active',
+      },
+      {
+        empId: 'KOC-6108',
+        email: 'ananya@example.com',
+        name: 'Ananya Rao',
+        department: 'Mobile Apps',
+        designation: 'QA Engineer',
+        employeeStatus: 'Active',
+      },
+    ],
+    teamWorkGroups: {
+      workGroupsPermissionDenied: false,
+      projects: [
+        {
+          id: 'PRJ-1',
+          name: 'Smart Attendance Mobile',
+          clientName: 'MariApps',
+          head: 'Arjun Menon',
+          memberCount: 3,
+          members: [
+            { empId: 'KOC-6105', email: 'shyam@example.com', name: 'Shyam Vinayak', role: 'Lead Developer' },
+            { empId: 'KOC-6108', email: 'ananya@example.com', name: 'Ananya Rao', role: 'QA' },
+            { empId: 'KOC-6112', email: 'rahul@example.com', name: 'Rahul Nair', role: 'UI Designer' },
+          ],
+        },
+      ],
+      sourceCounts: { projects: 1, reportingPeers: 1 },
+    },
+    currentUser: {
+      empId: 'KOC-6105',
+      email: 'shyam@example.com',
+      name: 'Shyam Vinayak',
+    },
+    primaryDepartment: 'Mobile Apps',
+  });
+
+  assert.equal(hub.colleagues.length, 1);
+  assert.equal(hub.colleagues[0].name, 'Ananya Rao');
+  assert.equal(hub.teamDepartment.colleagues.length, 1);
+  assert.equal(hub.workGroups.status, 'connected');
+  assert.equal(hub.workGroups.teams.length, 1);
+  assert.equal(hub.workGroups.teams[0].colleagueCount, 2);
+  assert.equal(hub.workGroups.teams[0].members.find((m) => m.empId === 'KOC-6105').isSelf, true);
+  assert.equal(hub.teamOverview.accessMode, 'team');
+});
+
+test('buildPeopleHub marks self_only and scope_required when no teammates and Time Tracker scope denied', () => {
+  const hub = buildPeopleHub({
+    todayIso: '2026-12-10',
+    directoryRecords: [
+      {
+        empId: 'KOC-6105',
+        email: 'shyam@example.com',
+        name: 'Shyam Vinayak',
+        department: 'Mobile Apps',
+        employeeStatus: 'Active',
+      },
+    ],
+    teamWorkGroups: {
+      workGroupsPermissionDenied: true,
+      workGroupsErrorMessage: 'Authorize ZOHOPEOPLE.timetracker.READ in Zoho OAuth Settings.',
+      projects: [],
+    },
+    currentUser: {
+      empId: 'KOC-6105',
+      email: 'shyam@example.com',
+      name: 'Shyam Vinayak',
+    },
+  });
+
+  assert.equal(hub.colleagues.length, 0);
+  assert.equal(hub.teamDepartment.colleagues.length, 0);
+  assert.equal(hub.workGroups.status, 'scope_required');
+  assert.equal(hub.teamOverview.accessMode, 'scope_required');
+});
+
+test('buildPeopleHub excludes concatenated name + empId self records from colleagues', () => {
+  const hub = buildPeopleHub({
+    todayIso: '2026-12-10',
+    directoryRecords: [
+      {
+        empId: 'MA/KOC/6105',
+        email: 'shyam@example.com',
+        name: 'Shyam Vinayak P',
+        department: 'Mobile Apps',
+        employeeStatus: 'Active',
+      },
+      {
+        empId: 'Shyam Vinayak P MA/KOC/6105',
+        email: '',
+        name: 'Shyam Vinayak P MA/KOC/6105',
+        department: '',
+        employeeStatus: 'Active',
+      },
+    ],
+    currentUser: {
+      empId: 'MA/KOC/6105',
+      email: 'shyam@example.com',
+      name: 'Shyam Vinayak P',
+    },
+  });
+
+  assert.equal(hub.colleagues.length, 0);
+  assert.equal(hub.profiles.length, 1);
+  assert.equal(hub.newHires.directoryCount, 1);
+});
