@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ExternalLink, KeyRound, Sliders, X } from 'lucide-react';
 import { apiFetch } from '../utils/apiUrl.js';
 
 export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
+  const wasOpenRef = useRef(false);
   const [tab, setTab] = useState('zoho'); // zoho | policy
   const [dc, setDc] = useState('com');
   const [clientId, setClientId] = useState('');
@@ -22,20 +23,26 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
   const [feedback, setFeedback] = useState(null);
 
   useEffect(() => {
-    if (!config) return;
-    setDc(config.dc || 'com');
-    setClientId(config.clientId || '');
-    setEmployeeEmail(config.employeeEmail || '');
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    // Initialize form fields only once when transitioning closed -> open so background polling never wipes typed inputs.
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+    setDc(config?.dc || 'com');
+    setClientId(config?.clientId || '');
+    setEmployeeEmail(config?.employeeEmail || '');
     setClientSecret('');
     setRefreshToken('');
     setGrantToken('');
-    setRequiredDailyHours(config.policy?.requiredDailyHours ?? 8);
-    setExpectedOfficeHours(config.policy?.expectedOfficeHours ?? 9);
-    setWeeklyTargetHours(config.policy?.weeklyTargetHours ?? 40);
-    setShiftStartTime(config.policy?.shiftStartTime ?? '09:00');
-    setLateGraceMinutes(config.policy?.lateGraceMinutes ?? 15);
+    setRequiredDailyHours(config?.policy?.requiredDailyHours ?? 8);
+    setExpectedOfficeHours(config?.policy?.expectedOfficeHours ?? 9);
+    setWeeklyTargetHours(config?.policy?.weeklyTargetHours ?? 40);
+    setShiftStartTime(config?.policy?.shiftStartTime ?? '09:00');
+    setLateGraceMinutes(config?.policy?.lateGraceMinutes ?? 15);
     setFeedback(null);
-  }, [config, isOpen]);
+  }, [isOpen, config]);
 
   if (!isOpen) return null;
 
@@ -163,6 +170,12 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
     try {
       const res = await apiFetch('/api/config/clear', { method: 'POST' });
       const json = await res.json();
+      setDc('com');
+      setClientId('');
+      setEmployeeEmail('');
+      setClientSecret('');
+      setRefreshToken('');
+      setGrantToken('');
       onSaved(json.config, json.dashboard);
       setFeedback({ type: 'ok', text: 'Disconnected Zoho credentials.' });
     } catch (err) {

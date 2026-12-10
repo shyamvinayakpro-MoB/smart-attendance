@@ -236,6 +236,13 @@ export default function App() {
 
   const needsMobileServer = isNativeCapacitor() && !getServerBaseUrl();
   const isDisconnected = needsMobileServer || !data || Boolean(meta?.requiresSetup);
+  const modalConfig = useMemo(
+    () =>
+      config
+        ? { ...config, tokenHealth: meta?.tokenHealth || config.tokenHealth }
+        : config,
+    [config, meta?.tokenHealth]
+  );
 
   if (authRequired) {
     return (
@@ -408,11 +415,7 @@ export default function App() {
 
       <ZohoConnectModal
         isOpen={oauthModalOpen}
-        config={
-          config
-            ? { ...config, tokenHealth: meta?.tokenHealth || config.tokenHealth }
-            : config
-        }
+        config={modalConfig}
         onClose={() => setOauthModalOpen(false)}
         onSaved={(nextCfg, nextDash) => {
           if (nextCfg) setConfig(nextCfg);
