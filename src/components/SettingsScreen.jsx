@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, KeyRound, Moon, RefreshCw, Sun } from 'lucide-react';
 import { formatMins, formatRelativeSync } from '../utils/attendanceFormatters.js';
+import { apiFetch, getServerBaseUrl, setServerBaseUrl } from '../utils/apiUrl.js';
 
 export default function SettingsScreen({
   config,
@@ -28,6 +29,7 @@ export default function SettingsScreen({
   const [lateGraceMinutes, setLateGraceMinutes] = useState(policy.lateGraceMinutes);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [serverUrlInput, setServerUrlInput] = useState(() => getServerBaseUrl());
 
   useEffect(() => {
     setRequiredDailyHours(policy.requiredDailyHours);
@@ -53,7 +55,7 @@ export default function SettingsScreen({
     setSaving(true);
     setNotice(null);
     try {
-      const res = await fetch('/api/config', {
+      const res = await apiFetch('/api/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -281,6 +283,33 @@ export default function SettingsScreen({
             <label>Browser Timezone</label>
             <div className="input mono" style={{ display: 'flex', alignItems: 'center' }}>
               {timezone}
+            </div>
+          </div>
+
+          <div className="field full" style={{ marginTop: 6 }}>
+            <label htmlFor="pref-server-url">
+              Mobile App Backend URL (for Android / iOS app — leave blank on web)
+            </label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <input
+                id="pref-server-url"
+                className="input mono"
+                style={{ flex: 1, minWidth: 220 }}
+                type="url"
+                placeholder="https://your-smart-attendance-url"
+                value={serverUrlInput}
+                onChange={(e) => setServerUrlInput(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setServerBaseUrl(serverUrlInput);
+                  window.location.reload();
+                }}
+              >
+                Save Server URL
+              </button>
             </div>
           </div>
         </div>

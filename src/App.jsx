@@ -20,6 +20,7 @@ import SettingsScreen from './components/SettingsScreen.jsx';
 import ZohoConnectModal from './components/ZohoConnectModal.jsx';
 import LockScreen from './components/LockScreen.jsx';
 import { formatLongDate, formatShortHumanDate } from './utils/attendanceFormatters.js';
+import { apiFetch, getServerBaseUrl, isNativeCapacitor } from './utils/apiUrl.js';
 
 const SCREEN_META = {
   overview: 'Overview',
@@ -62,7 +63,13 @@ export default function App() {
 
   const loadData = useCallback(async () => {
     try {
-      const authRes = await fetch('/api/auth/status');
+      if (isNativeCapacitor() && !getServerBaseUrl()) {
+        setError('Enter your live Smart Attendance Backend Server URL in Settings → Preferences (e.g. your HTTPS URL) to sync Zoho data on mobile.');
+        setLoading(false);
+        return;
+      }
+
+      const authRes = await apiFetch('/api/auth/status');
       if (authRes.ok) {
         const authJson = await authRes.json();
         if (authJson.authEnabled && !authJson.authenticated) {
@@ -74,8 +81,8 @@ export default function App() {
       setAuthRequired(false);
 
       const [attRes, cfgRes] = await Promise.all([
-        fetch('/api/attendance'),
-        fetch('/api/config'),
+        apiFetch('/api/attendance'),
+        apiFetch('/api/config'),
       ]);
       if (attRes.status === 401) {
         setAuthRequired(true);
@@ -105,7 +112,7 @@ export default function App() {
     loadData();
 
     const pollId = setInterval(() => {
-      fetch('/api/attendance')
+      apiFetch('/api/attendance')
         .then((r) => (r.ok ? r.json() : null))
         .then((json) => {
           if (json) setPayload(json);
@@ -152,7 +159,7 @@ export default function App() {
       prev ? { ...prev, meta: { ...prev.meta, isSyncing: true } } : prev
     );
     try {
-      const res = await fetch('/api/attendance/sync', { method: 'POST' });
+      const res = await apiFetch('/api/attendance/sync', { method: 'POST' });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Sync failed');
       setPayload(json);
@@ -164,7 +171,7 @@ export default function App() {
 
   async function handleChangeInterval(minutes) {
     try {
-      const res = await fetch('/api/config', {
+      const res = await apiFetch('/api/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ autoSyncIntervalMinutes: minutes }),

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Lock } from 'lucide-react';
+import { apiFetch } from '../utils/apiUrl.js';
 
 export default function LockScreen({ onUnlocked }) {
   const [password, setPassword] = useState('');
@@ -11,7 +12,7 @@ export default function LockScreen({ onUnlocked }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await apiFetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),

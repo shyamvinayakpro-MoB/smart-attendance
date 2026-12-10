@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { apiUrl } from '../utils/apiUrl.js';
 
 function getInitials(name) {
   return String(name || 'Z')
@@ -14,7 +15,7 @@ export default function UserAvatar({ name, avatarUrl, size = 40, radius = 12 }) 
   if (avatarUrl && !imgFailed) {
     return (
       <img
-        src={avatarUrl}
+        src={apiUrl(avatarUrl)}
         alt={name || 'Zoho User'}
         onError={() => setImgFailed(true)}
         style={{

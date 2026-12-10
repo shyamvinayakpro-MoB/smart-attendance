@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Coffee, LogIn, LogOut, MapPin, RefreshCw } from 'lucide-react';
 import { formatLongDate } from '../utils/attendanceFormatters.js';
+import { apiFetch } from '../utils/apiUrl.js';
 
 export default function TimelineScreen({ activeEmployee, selectedDate, onChangeDate }) {
   const [detail, setDetail] = useState(null);
@@ -17,7 +18,7 @@ export default function TimelineScreen({ activeEmployee, selectedDate, onChangeD
       const params = new URLSearchParams();
       if (activeEmployee.email) params.set('emailId', activeEmployee.email);
       if (activeEmployee.empId) params.set('empId', activeEmployee.empId);
-      const res = await fetch(`/api/attendance/day/${dateIso}?${params.toString()}`);
+      const res = await apiFetch(`/api/attendance/day/${dateIso}?${params.toString()}`);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Failed to fetch Zoho punches');
       setDetail(json);

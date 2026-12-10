@@ -6,6 +6,7 @@ import {
   formatSignedMins,
   getStatusVisual,
 } from '../utils/attendanceFormatters.js';
+import { apiFetch } from '../utils/apiUrl.js';
 
 export default function ReportsScreen({
   data,
@@ -42,7 +43,7 @@ export default function ReportsScreen({
         const params = new URLSearchParams({ from, to });
         if (activeEmployee?.email) params.set('emailId', activeEmployee.email);
         if (activeEmployee?.empId) params.set('empId', activeEmployee.empId);
-        const res = await fetch(`/api/attendance/report?${params.toString()}`);
+        const res = await apiFetch(`/api/attendance/report?${params.toString()}`);
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || 'Failed to fetch custom range from Zoho');
         const filtered = (json.days || []).filter(

@@ -1,0 +1,17 @@
+{
+  "name": "Smart Attendance",
+  "short_name": "Attendance",
+  "description": "Zoho People Integrated Attendance, Live Punch Timeline & 40h Weekly Compliance",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8f9ff",
+  "theme_color": "#4338ca",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

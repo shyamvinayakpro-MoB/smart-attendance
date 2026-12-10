@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink, KeyRound, Sliders, X } from 'lucide-react';
+import { apiFetch } from '../utils/apiUrl.js';
 
 export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
   const [tab, setTab] = useState('zoho'); // zoho | policy
@@ -49,7 +50,7 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/config', {
+      const res = await apiFetch('/api/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -89,7 +90,7 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/zoho/exchange-grant', {
+      const res = await apiFetch('/api/zoho/exchange-grant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -126,7 +127,7 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
     setBusy(true);
     setFeedback(null);
     try {
-      const saveRes = await fetch('/api/config', {
+      const saveRes = await apiFetch('/api/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ dc, clientId, clientSecret, employeeEmail }),
@@ -134,7 +135,7 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
       const saveJson = await saveRes.json();
       if (!saveRes.ok) throw new Error(saveJson.error || 'Failed to save OAuth client');
 
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/zoho/oauth/start?dc=${encodeURIComponent(dc)}&clientId=${encodeURIComponent(clientId)}`
       );
       const json = await res.json();
@@ -150,7 +151,7 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/config/clear', { method: 'POST' });
+      const res = await apiFetch('/api/config/clear', { method: 'POST' });
       const json = await res.json();
       onSaved(json.config, json.dashboard);
       setFeedback({ type: 'ok', text: 'Disconnected Zoho credentials.' });

@@ -189,7 +189,7 @@ body {
   min-height: 64px;
   background: var(--surface-lowest);
   border-bottom: 1px solid var(--outline-variant);
-  padding: 10px 24px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 24px 10px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -617,7 +617,8 @@ body {
     bottom: 0;
     left: 0;
     right: 0;
-    height: 58px;
+    height: calc(58px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     background: var(--surface-lowest);
     border-top: 1px solid var(--outline-variant);
     z-index: 50;
