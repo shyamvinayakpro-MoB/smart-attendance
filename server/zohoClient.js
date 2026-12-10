@@ -6,7 +6,6 @@ const ZOHO_SCOPES = [
   'ZOHOPEOPLE.forms.READ',
   'ZOHOPEOPLE.performance.READ',
   'ZOHOPEOPLE.announcement.ALL',
-  'ZOHOPEOPLE.dashboard.ALL',
   'AaaServer.profile.READ',
 ].join(',');
 
@@ -951,8 +950,8 @@ export async function fetchPerformanceInsights({ empId, erecno, emailId } = {}) 
 }
 
 /**
- * Fetches Zoho Home Dashboard announcements and dashboard widget birthdays
- * (non-fatal if not authorized).
+ * Fetches Zoho People Home Announcements (/people/api/announcement/getAllAnnouncement).
+ * Non-fatal if ZOHOPEOPLE.announcement.ALL has not been authorized yet.
  */
 export async function fetchDashboardHomeDetails() {
   const output = {
@@ -976,66 +975,34 @@ export async function fetchDashboardHomeDetails() {
     );
   }
 
-  let announcementDenied = false;
-  let announcementLoaded = false;
-
-  for (const endpoint of [
-    '/people/api/announcement/getAllAnnouncement?startIdx=1',
-    '/people/api/dashboard/getAnnouncements',
-  ]) {
-    try {
-      const payload = await zohoFetch(endpoint);
-      if (payload?.response?.status === 1) {
-        const msg = payload?.response?.errors?.message || '';
-        if (isScopeOrPerm(msg)) {
-          announcementDenied = true;
-        }
-        continue;
-      }
-      const rawRes = payload?.response?.result ?? payload?.data ?? payload?.result;
-      const list = Array.isArray(rawRes)
-        ? rawRes
-        : Array.isArray(rawRes?.Announcements)
-          ? rawRes.Announcements
-          : Array.isArray(rawRes?.announcements)
-            ? rawRes.announcements
-            : [];
-      announcementLoaded = true;
-      announcementDenied = false;
-      output.announcements = list;
-      console.log(`[zohoClient] announcements (${endpoint}) count=${list.length}`);
-      break;
-    } catch (err) {
-      console.warn(`[zohoClient] announcements (${endpoint}) skipped:`, err.message);
-      if (isScopeOrPerm(err.message)) {
-        announcementDenied = true;
-      }
-    }
-  }
-
-  if (!announcementLoaded && announcementDenied) {
-    output.permissionDenied = true;
-    output.errorMessage =
-      'Authorize ZOHOPEOPLE.announcement.ALL in Zoho OAuth Settings to view Home Announcements.';
-  }
-
   try {
-    const payload = await zohoFetch('/people/api/dashboard/getBirthdays');
-    if (payload?.response?.status !== 1) {
-      const rawRes = payload?.response?.result ?? payload?.data ?? payload?.result;
-      const list = Array.isArray(rawRes)
-        ? rawRes
-        : Array.isArray(rawRes?.Birthdays)
-          ? rawRes.Birthdays
-          : Array.isArray(rawRes?.birthdays)
-            ? rawRes.birthdays
-            : [];
-      if (list.length > 0) {
-        output.widgetBirthdays = list;
+    const payload = await zohoFetch('/people/api/announcement/getAllAnnouncement?startIdx=1');
+    if (payload?.response?.status === 1) {
+      const msg = payload?.response?.errors?.message || '';
+      if (isScopeOrPerm(msg)) {
+        output.permissionDenied = true;
+        output.errorMessage =
+          'Authorize ZOHOPEOPLE.announcement.ALL in Zoho OAuth Settings to view Home Announcements.';
       }
+      return output;
     }
+    const rawRes = payload?.response?.result ?? payload?.data ?? payload?.result;
+    const list = Array.isArray(rawRes)
+      ? rawRes
+      : Array.isArray(rawRes?.Announcements)
+        ? rawRes.Announcements
+        : Array.isArray(rawRes?.announcements)
+          ? rawRes.announcements
+          : [];
+    output.announcements = list;
+    console.log(`[zohoClient] announcements count=${list.length}`);
   } catch (err) {
-    console.warn('[zohoClient] dashboard/getBirthdays skipped:', err.message);
+    console.warn('[zohoClient] announcements skipped:', err.message);
+    if (isScopeOrPerm(err.message)) {
+      output.permissionDenied = true;
+      output.errorMessage =
+        'Authorize ZOHOPEOPLE.announcement.ALL in Zoho OAuth Settings to view Home Announcements.';
+    }
   }
 
   return output;
