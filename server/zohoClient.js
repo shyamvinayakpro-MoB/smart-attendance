@@ -510,6 +510,103 @@ export async function fetchLeaveEntries({ sdate, edate }) {
 /**
  * Fetches employee directory metadata (name, department, role, email) if ZOHOPEOPLE.forms.READ is granted.
  */
+function isZohoErrorPayload(rec) {
+  if (!rec || typeof rec !== 'object') return false;
+  return Boolean(rec.errorcode !== undefined || rec['Response status'] !== undefined);
+}
+
+function unwrapEmployeeItem(item) {
+  if (!item || typeof item !== 'object') return null;
+  if (
+    item?.EmployeeID ||
+    item?.['Employee ID'] ||
+    item?.['First Name'] ||
+    item?.FirstName ||
+    item?.EmailID ||
+    item?.['Email ID']
+  ) {
+    return item;
+  }
+  const firstVal = Object.values(item)[0];
+  if (Array.isArray(firstVal) && firstVal[0] && typeof firstVal[0] === 'object') {
+    return firstVal[0];
+  }
+  return item;
+}
+
+function mapZohoEmployeeRecord(item, dc, singleFallbackEmail = '') {
+  const rec = unwrapEmployeeItem(item);
+  if (!rec || isZohoErrorPayload(rec)) return null;
+  const erecno = String(rec?.Zoho_ID || rec?.recordId || rec?.erecno || '').trim();
+  const empId = String(rec?.EmployeeID || rec?.['Employee ID'] || erecno || '').trim();
+  const email = String(
+    rec?.EmailID || rec?.['Email ID'] || rec?.TeamEmailID || singleFallbackEmail || ''
+  ).toLowerCase();
+  const firstName = rec?.FirstName || rec?.['First Name'] || '';
+  const lastName = rec?.LastName || rec?.['Last Name'] || '';
+  const fullName = `${firstName} ${lastName}`.trim() || rec?.FullName || email || empId;
+  const department = rec?.Department || '';
+  const subDepartment = rec?.['Sub-department'] || rec?.Sub_department || '';
+  const designation = rec?.Designation || '';
+  const location = rec?.Location || rec?.LocationName || '';
+  const floor = rec?.Floor || '';
+  const reportingManager = rec?.['Reporting Manager'] || rec?.Reporting_To || '';
+  const workstation = rec?.['Seating Location (Workstation)'] || rec?.Workstation_Number || '';
+  const employeeType = rec?.['Employee type'] || rec?.Employee_type || '';
+  const workPhone = rec?.['Work phone'] || rec?.Work_phone || '';
+  const experience = rec?.['MariApps Experience'] || rec?.['Experience.displayValue'] || '';
+  const dateOfBirth = String(
+    rec?.['Birth Date'] ||
+      rec?.Date_of_birth ||
+      rec?.DateofBirth ||
+      rec?.['Date of Birth'] ||
+      rec?.['Date of birth'] ||
+      rec?.DOB ||
+      ''
+  ).trim();
+  const dateOfJoining = String(
+    rec?.Dateofjoining ||
+      rec?.Date_of_joining ||
+      rec?.['Date of Joining'] ||
+      rec?.['Date of joining'] ||
+      rec?.['Joining Date'] ||
+      ''
+  ).trim();
+  const employeeStatus = String(
+    rec?.Employeestatus ||
+      rec?.EmployeeStatus ||
+      rec?.['Employee Status'] ||
+      rec?.['Employee status'] ||
+      'Active'
+  ).trim();
+  const rawPhoto = String(rec?.Photo_downloadUrl || rec?.Photo || '').trim();
+  const photoUrl = rawPhoto
+    ? rawPhoto.startsWith('http')
+      ? rawPhoto
+      : `https://people.zoho.${dc}/api/${rawPhoto.replace(/^\/+/, '')}`
+    : '';
+  return {
+    erecno,
+    empId,
+    email,
+    name: fullName,
+    department,
+    subDepartment,
+    designation,
+    location,
+    floor,
+    reportingManager,
+    workstation,
+    employeeType,
+    workPhone,
+    experience,
+    dateOfBirth,
+    dateOfJoining,
+    employeeStatus,
+    photoUrl,
+  };
+}
+
 export async function fetchEmployeesDirectory() {
   try {
     const allRecords = [];
@@ -529,83 +626,14 @@ export async function fetchEmployeesDirectory() {
     const cfg = getConfig();
     const map = new Map();
     for (const item of allRecords) {
-      const rec =
-        item?.EmployeeID || item?.['Employee ID'] || item?.['First Name']
-          ? item
-          : Object.values(item || {})[0]?.[0] || item;
-      const erecno = String(rec?.Zoho_ID || rec?.recordId || rec?.erecno || '').trim();
-      const empId = String(rec?.EmployeeID || rec?.['Employee ID'] || erecno || '').trim();
-      const email = String(
-        rec?.EmailID ||
-          rec?.['Email ID'] ||
-          rec?.TeamEmailID ||
-          (allRecords.length === 1 ? cfg.employeeEmail || '' : '')
-      ).toLowerCase();
-      const firstName = rec?.FirstName || rec?.['First Name'] || '';
-      const lastName = rec?.LastName || rec?.['Last Name'] || '';
-      const fullName = `${firstName} ${lastName}`.trim() || rec?.FullName || email || empId;
-      const department = rec?.Department || '';
-      const subDepartment = rec?.['Sub-department'] || rec?.Sub_department || '';
-      const designation = rec?.Designation || '';
-      const location = rec?.Location || rec?.LocationName || '';
-      const floor = rec?.Floor || '';
-      const reportingManager = rec?.['Reporting Manager'] || rec?.Reporting_To || '';
-      const workstation = rec?.['Seating Location (Workstation)'] || rec?.Workstation_Number || '';
-      const employeeType = rec?.['Employee type'] || rec?.Employee_type || '';
-      const workPhone = rec?.['Work phone'] || rec?.Work_phone || '';
-      const experience = rec?.['MariApps Experience'] || rec?.['Experience.displayValue'] || '';
-      const dateOfBirth = String(
-        rec?.['Birth Date'] ||
-          rec?.Date_of_birth ||
-          rec?.DateofBirth ||
-          rec?.['Date of Birth'] ||
-          rec?.['Date of birth'] ||
-          rec?.DOB ||
-          ''
-      ).trim();
-      const dateOfJoining = String(
-        rec?.Dateofjoining ||
-          rec?.Date_of_joining ||
-          rec?.['Date of Joining'] ||
-          rec?.['Date of joining'] ||
-          rec?.['Joining Date'] ||
-          ''
-      ).trim();
-      const employeeStatus = String(
-        rec?.Employeestatus ||
-          rec?.EmployeeStatus ||
-          rec?.['Employee Status'] ||
-          rec?.['Employee status'] ||
-          'Active'
-      ).trim();
-      const rawPhoto = String(rec?.Photo_downloadUrl || rec?.Photo || '').trim();
-      const photoUrl = rawPhoto
-        ? rawPhoto.startsWith('http')
-          ? rawPhoto
-          : `https://people.zoho.${cfg.dc}/api/${rawPhoto.replace(/^\/+/, '')}`
-        : '';
-      const entry = {
-        erecno,
-        empId,
-        email,
-        name: fullName,
-        department,
-        subDepartment,
-        designation,
-        location,
-        floor,
-        reportingManager,
-        workstation,
-        employeeType,
-        workPhone,
-        experience,
-        dateOfBirth,
-        dateOfJoining,
-        employeeStatus,
-        photoUrl,
-      };
-      if (empId) map.set(empId, entry);
-      if (email) map.set(email, entry);
+      const entry = mapZohoEmployeeRecord(
+        item,
+        cfg.dc,
+        allRecords.length === 1 ? cfg.employeeEmail || '' : ''
+      );
+      if (!entry) continue;
+      if (entry.empId) map.set(entry.empId, entry);
+      if (entry.email) map.set(entry.email, entry);
       if (allRecords.length === 1) map.set('*', entry);
     }
     return map;
@@ -616,12 +644,55 @@ export async function fetchEmployeesDirectory() {
 }
 
 /**
+ * Fetches teammates belonging to a given department using Zoho People searchParams API.
+ */
+export async function fetchDepartmentMembers(departmentName) {
+  const dept = String(departmentName || '').trim();
+  if (!dept) return [];
+  const cfg = getConfig();
+  const searchParams = JSON.stringify({
+    searchField: 'Department',
+    searchOperator: 'Is',
+    searchText: dept,
+  });
+  for (const endpoint of [
+    `/people/api/forms/employee/getRecords?sIndex=1&limit=200&searchParams=${encodeURIComponent(searchParams)}`,
+    `/people/api/forms/P_Employee/getRecords?sIndex=1&limit=200&searchParams=${encodeURIComponent(searchParams)}`,
+  ]) {
+    try {
+      const payload = await zohoFetch(endpoint);
+      if (payload?.response?.status === 1) {
+        throw new Error(payload?.response?.errors?.message || 'Zoho department team query rejected');
+      }
+      const rawRes = payload?.response?.result ?? payload?.data;
+      const batch = Array.isArray(payload)
+        ? payload
+        : Array.isArray(rawRes)
+          ? rawRes
+          : [];
+      if (batch.length === 1 && isZohoErrorPayload(batch[0])) {
+        throw new Error(`${batch[0].message || 'Error'} (code ${batch[0].errorcode})`);
+      }
+      const members = batch
+        .map((item) => mapZohoEmployeeRecord(item, cfg.dc, ''))
+        .filter(Boolean);
+      if (members.length > 0) {
+        console.log(`[zohoClient] fetchDepartmentMembers (${dept}) count=${members.length}`);
+        return members;
+      }
+    } catch (err) {
+      console.warn(`[zohoClient] fetchDepartmentMembers (${dept}) skipped:`, err.message);
+    }
+  }
+  return [];
+}
+
+/**
  * Fetches organization departments from Zoho People (P_DepartmentView with department/P_Department getRecords fallbacks).
  */
 export async function fetchDepartments() {
   for (const spec of [
     { endpoint: '/people/api/forms/P_DepartmentView/records', startIndex: 0 },
-    { endpoint: '/people/api/forms/P_DepartmentView/records', startIndex: null },
     { endpoint: '/people/api/forms/department/getRecords', startIndex: 1 },
     { endpoint: '/people/api/forms/department/getRecords', startIndex: null },
     { endpoint: '/people/api/forms/P_Department/getRecords', startIndex: 1 },
@@ -648,6 +719,9 @@ export async function fetchDepartments() {
             : rawRes && typeof rawRes === 'object'
               ? Object.values(rawRes)
               : [];
+        if (batch.length === 1 && isZohoErrorPayload(batch[0])) {
+          throw new Error(`${batch[0].message || 'Zoho view error'} (code ${batch[0].errorcode})`);
+        }
         allRecords.push(...batch);
         if (offset === null || batch.length < 200) break;
       }

@@ -456,6 +456,7 @@ export function normalizeDepartments(departmentRecords = [], fallbackProfiles = 
     if (!item || typeof item !== 'object') continue;
     const rec = unwrapZohoRecord(item);
     if (!rec || typeof rec !== 'object') continue;
+    if (rec.errorcode !== undefined || rec['Response status'] !== undefined) continue;
 
     let name = pickField(
       rec,
@@ -546,12 +547,23 @@ export function buildPeopleHub({
   directoryRecords = [],
   departmentRecords = [],
   performanceResult = null,
+  primaryDepartment = '',
 }) {
   const dirNormalized = normalizeDirectoryPeople({ directoryRecords, todayIso });
+  const deptName = primaryDepartment || dirNormalized.profiles?.[0]?.department || '';
+  const teamMembers = deptName
+    ? dirNormalized.profiles.filter(
+        (p) => String(p.department || '').toLowerCase() === deptName.toLowerCase()
+      )
+    : dirNormalized.profiles;
 
   return {
     todayIso,
     profiles: dirNormalized.profiles,
+    teamDepartment: {
+      departmentName: deptName,
+      members: teamMembers,
+    },
     departments: normalizeDepartments(departmentRecords, dirNormalized.profiles),
     holidays: normalizeHolidaysList(holidays, todayIso),
     leaveTracker: normalizeLeaveTracker({ leaveEntries, leaveBalances, todayIso }),

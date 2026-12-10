@@ -3,6 +3,7 @@ import path from 'node:path';
 import { getConfig, updateConfig } from './configStore.js';
 import {
   fetchAttendanceEntries,
+  fetchDepartmentMembers,
   fetchDepartments,
   fetchEmployeesDirectory,
   fetchHolidays,
@@ -215,7 +216,7 @@ export async function runSyncNow(trigger = 'auto') {
       (primaryEmp?.empId ? employeeDirectory.get(primaryEmp.empId) : null) ||
       null;
 
-    const [leaveBalances, performanceResult, fallbackUserHolidays] = await Promise.all([
+    const [leaveBalances, performanceResult, fallbackUserHolidays, deptMembers] = await Promise.all([
       fetchLeaveBalanceAndTypes({
         erecno: primaryDirEntry?.erecno,
         userId: primaryEmp?.empId,
@@ -233,6 +234,7 @@ export async function runSyncNow(trigger = 'auto') {
             userId: primaryDirEntry?.erecno || primaryEmp?.empId || cfg.employeeEmail,
           }).catch(() => [])
         : Promise.resolve([]),
+      fetchDepartmentMembers(primaryDirEntry?.department || primaryEmp?.department).catch(() => []),
     ]);
 
     const resolvedYearHolidays =
@@ -242,14 +244,20 @@ export async function runSyncNow(trigger = 'auto') {
           ? fallbackUserHolidays
           : holidayEntries;
 
+    const mergedDirectoryRecords = [
+      ...Array.from(employeeDirectory.values()),
+      ...deptMembers,
+    ];
+
     normalized.peopleHub = buildPeopleHub({
       todayIso: anchorDate,
       holidays: resolvedYearHolidays,
       leaveEntries: yearLeaveEntries.length > 0 ? yearLeaveEntries : leaveEntries,
       leaveBalances,
-      directoryRecords: Array.from(employeeDirectory.values()),
+      directoryRecords: mergedDirectoryRecords,
       departmentRecords,
       performanceResult,
+      primaryDepartment: primaryDirEntry?.department || primaryEmp?.department || '',
     });
 
     const finishedAt = new Date().toISOString();

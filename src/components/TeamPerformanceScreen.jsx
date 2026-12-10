@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Building2, Cake, KeyRound, Layers, Target, UserPlus } from 'lucide-react';
+import { Building2, Cake, KeyRound, Layers, Target, UserPlus, Users } from 'lucide-react';
 import UserAvatar from './UserAvatar.jsx';
 
 export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
   const [deptSearch, setDeptSearch] = useState('');
   const profiles = peopleHub?.profiles || [];
+  const teamDepartment = peopleHub?.teamDepartment || { departmentName: '', members: [] };
   const departments = peopleHub?.departments || { count: 0, list: [] };
   const birthdays = peopleHub?.birthdays || {
     today: [],
@@ -159,6 +160,70 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </section>
+
+      {/* Team > Department Roster */}
+      <section className="card">
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
+              <Users size={16} color="var(--primary)" />
+              Team · {teamDepartment.departmentName || 'Department'}
+            </h2>
+            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--on-surface-variant)' }}>
+              Members returned by Zoho People for your department
+            </p>
+          </div>
+          <span className="status-pill neutral">
+            {(teamDepartment.members || []).length} member{(teamDepartment.members || []).length === 1 ? '' : 's'}
+          </span>
+        </div>
+
+        {(teamDepartment.members || []).length === 0 ? (
+          <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)' }}>
+            No department team members returned by Zoho People yet.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="grid-3" style={{ gap: 10 }}>
+              {teamDepartment.members.map((m) => (
+                <div
+                  key={m.empId || m.email || m.name}
+                  style={{
+                    padding: 12,
+                    borderRadius: 10,
+                    background: 'var(--surface-low)',
+                    border: '1px solid var(--outline-variant)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    minWidth: 0,
+                  }}
+                >
+                  <UserAvatar name={m.name} avatarUrl={m.avatarUrl} size={38} radius={19} />
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {m.name}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--on-surface-variant)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {m.designation || m.department || m.empId}
+                    </div>
+                    {m.workstation && (
+                      <div className="mono" style={{ fontSize: 11, color: 'var(--on-surface-variant)', marginTop: 2 }}>
+                        {m.workstation}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+            {(teamDepartment.members || []).length <= 1 && (
+              <div style={{ fontSize: 12, color: 'var(--on-surface-variant)' }}>
+                Note: Zoho People currently limits your Employee API permission to self-only (View: 1), so colleagues in {teamDepartment.departmentName || 'your department'} are hidden by Zoho HR settings.
+              </div>
+            )}
           </div>
         )}
       </section>
