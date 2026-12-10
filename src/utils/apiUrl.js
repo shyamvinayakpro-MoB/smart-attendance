@@ -9,12 +9,7 @@ export function isNativeCapacitor() {
 export function getServerBaseUrl() {
   if (typeof window === 'undefined') return '';
   const stored = localStorage.getItem(STORAGE_KEY) || '';
-  if (stored) return stored.replace(/\/+$/, '');
-  if (isNativeCapacitor()) {
-    const mobileDefault = import.meta.env.VITE_MOBILE_API_URL || '';
-    if (mobileDefault) return mobileDefault.replace(/\/+$/, '');
-  }
-  return '';
+  return stored ? stored.replace(/\/+$/, '') : '';
 }
 
 export function setServerBaseUrl(url) {

@@ -70,8 +70,14 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Failed to save settings');
-      setFeedback({ type: 'ok', text: 'Settings saved and synced with Zoho.' });
       onSaved(json.config, json.dashboard);
+      if (json.dashboard?.meta?.lastError) {
+        setFeedback({ type: 'error', text: json.dashboard.meta.lastError });
+      } else if (json.dashboard?.data) {
+        setFeedback({ type: 'ok', text: 'Settings saved and synced live with Zoho.' });
+      } else {
+        setFeedback({ type: 'ok', text: 'Saved. Complete OAuth or enter a Refresh Token to sync data.' });
+      }
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     } finally {
@@ -104,11 +110,15 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Failed to exchange Zoho grant token');
       setGrantToken('');
-      setFeedback({
-        type: 'ok',
-        text: 'Authorized! Refresh token saved and live Zoho attendance fetched.',
-      });
       onSaved(json.config, json.dashboard);
+      if (json.dashboard?.meta?.lastError) {
+        setFeedback({ type: 'error', text: json.dashboard.meta.lastError });
+      } else {
+        setFeedback({
+          type: 'ok',
+          text: 'Authorized! Refresh token saved and live Zoho attendance fetched.',
+        });
+      }
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     } finally {
@@ -313,8 +323,8 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
                     Exchange &amp; Go Live
                   </button>
                 </div>
-                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                  Note: Use <strong>Exchange &amp; Go Live</strong> for a Self Client. Only use <strong>Authorize via OAuth</strong> below if you created a Server-based App with Redirect URI <code className="mono">{config?.redirectUri}</code>.
+                <span style={{ fontSize: 11.5, color: 'var(--on-surface-variant)' }}>
+                  Note: Use <strong>Exchange &amp; Go Live</strong> for a Self Client. Only use <strong>Authorize via OAuth</strong> below if you created a Server-based App with Redirect URI <code className="mono">{typeof window !== 'undefined' && window.location.origin.startsWith('http') ? `${window.location.origin}/api/zoho/oauth/callback` : config?.redirectUri}</code>.
                 </span>
               </div>
             </div>
@@ -406,7 +416,7 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
             gap: 10,
             marginTop: 18,
             paddingTop: 14,
-            borderTop: '1px solid var(--border)',
+            borderTop: '1px solid var(--outline-variant)',
           }}
         >
           <div style={{ display: 'flex', gap: 8 }}>

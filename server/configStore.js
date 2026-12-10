@@ -171,15 +171,21 @@ export function updateConfig(patch = {}) {
 export function clearCredentials() {
   state = {
     ...state,
+    dc: 'com',
     clientId: '',
     clientSecret: '',
     refreshToken: '',
+    employeeEmail: '',
     accessToken: '',
     accessTokenExpiresAt: 0,
     accessTokenDc: '',
     signedInUser: null,
     mode: 'unconfigured',
   };
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(state, null, 2), 'utf8');
+  try {
+    if (fs.existsSync(CONFIG_FILE)) fs.unlinkSync(CONFIG_FILE);
+  } catch {
+    // ignore
+  }
   return getPublicConfig();
 }

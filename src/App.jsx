@@ -64,7 +64,9 @@ export default function App() {
   const loadData = useCallback(async () => {
     try {
       if (isNativeCapacitor() && !getServerBaseUrl()) {
-        setError('Enter your live Smart Attendance Backend Server URL in Settings → Preferences (e.g. your HTTPS URL) to sync Zoho data on mobile.');
+        setPayload(null);
+        setConfig(null);
+        setError(null);
         setLoading(false);
         return;
       }
@@ -112,6 +114,7 @@ export default function App() {
     loadData();
 
     const pollId = setInterval(() => {
+      if (isNativeCapacitor() && !getServerBaseUrl()) return;
       apiFetch('/api/attendance')
         .then((r) => (r.ok ? r.json() : null))
         .then((json) => {
@@ -185,6 +188,22 @@ export default function App() {
     }
   }
 
+  async function handleDisconnectZoho() {
+    try {
+      const res = await apiFetch('/api/config/clear', { method: 'POST' });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to disconnect Zoho');
+      setConfig(json.config);
+      setPayload(json.dashboard);
+      setSelectedEmpId('');
+      setTimelineDate('');
+      setConnectedToast(false);
+      setError(null);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   function handleInspectDate(dateIso) {
     setTimelineDate(dateIso);
     setActiveScreen('timeline');
@@ -215,7 +234,8 @@ export default function App() {
     headerSubtitle = 'Zoho People & Policy';
   }
 
-  const isDisconnected = meta?.requiresSetup && !data;
+  const needsMobileServer = isNativeCapacitor() && !getServerBaseUrl();
+  const isDisconnected = needsMobileServer || !data || Boolean(meta?.requiresSetup);
 
   if (authRequired) {
     return (
@@ -301,7 +321,14 @@ export default function App() {
               </div>
             </div>
           ) : isDisconnected && activeScreen !== 'settings' ? (
-            <EmptyZohoState onOpenConnect={() => setOauthModalOpen(true)} />
+            <EmptyZohoState
+              needsMobileServer={needsMobileServer}
+              onServerSaved={() => {
+                setLoading(true);
+                loadData();
+              }}
+              onOpenConnect={() => setOauthModalOpen(true)}
+            />
           ) : (
             <>
               {activeScreen === 'overview' && (
@@ -367,6 +394,7 @@ export default function App() {
                   onSyncNow={handleSyncNow}
                   onChangeInterval={handleChangeInterval}
                   onOpenOAuthModal={() => setOauthModalOpen(true)}
+                  onDisconnectZoho={handleDisconnectZoho}
                   onPolicySaved={(nextCfg, nextDash) => {
                     if (nextCfg) setConfig(nextCfg);
                     if (nextDash) setPayload(nextDash);
@@ -389,6 +417,15 @@ export default function App() {
         onSaved={(nextCfg, nextDash) => {
           if (nextCfg) setConfig(nextCfg);
           if (nextDash) setPayload(nextDash);
+          if (nextDash?.data) {
+            setError(null);
+            setConnectedToast(true);
+            setOauthModalOpen(false);
+          } else if (nextDash?.meta?.requiresSetup) {
+            setSelectedEmpId('');
+            setTimelineDate('');
+            setConnectedToast(false);
+          }
         }}
       />
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, KeyRound, Moon, RefreshCw, Sun } from 'lucide-react';
+import { CheckCircle2, KeyRound, LogOut, Moon, RefreshCw, Sun } from 'lucide-react';
 import { formatMins, formatRelativeSync } from '../utils/attendanceFormatters.js';
 import { apiFetch, getServerBaseUrl, setServerBaseUrl } from '../utils/apiUrl.js';
 
@@ -12,6 +12,7 @@ export default function SettingsScreen({
   onSyncNow,
   onChangeInterval,
   onOpenOAuthModal,
+  onDisconnectZoho,
   onPolicySaved,
 }) {
   const policy = config?.policy || data?.policy || {
@@ -156,6 +157,12 @@ export default function SettingsScreen({
             <KeyRound size={14} />
             OAuth Connection Settings
           </button>
+          {isConnected && onDisconnectZoho && (
+            <button type="button" className="btn btn-secondary" onClick={onDisconnectZoho}>
+              <LogOut size={14} />
+              Disconnect
+            </button>
+          )}
         </div>
       </section>
 

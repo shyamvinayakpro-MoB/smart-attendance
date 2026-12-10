@@ -64,8 +64,12 @@ export async function runSyncNow(trigger = 'auto') {
     syncState.isSyncing = false;
     syncState.source = 'unconfigured';
     syncState.lastError = null;
+    syncState.lastSyncedAt = null;
     syncState.snapshot = null;
     syncState.nextSyncAt = null;
+    syncState.syncCount = 0;
+    syncState.syncHistory = [];
+    dayPunchesCache.clear();
     try {
       if (fs.existsSync(SNAPSHOT_FILE)) fs.unlinkSync(SNAPSHOT_FILE);
     } catch {
