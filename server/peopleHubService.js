@@ -321,11 +321,48 @@ export function normalizeDirectoryPeople({ directoryRecords = [], todayIso, newH
 
   const todayBirthdays = birthdays.filter((b) => b.isToday);
   const upcomingBirthdays = birthdays.filter((b) => !b.isToday && b.daysUntil <= 45);
+  const profiles = employees.map((emp) => {
+    const dobIso = parseFlexibleDateIso(emp.dateOfBirth);
+    const joinIso = parseFlexibleDateIso(emp.dateOfJoining);
+    let dobMonthDay = '';
+    if (dobIso) {
+      const [, bm, bd] = dobIso.split('-').map(Number);
+      dobMonthDay = formatMonthDay(bm, bd);
+    }
+    let joinLabel = '';
+    if (joinIso) {
+      const [, jm, jd] = joinIso.split('-').map(Number);
+      joinLabel = `${formatMonthDay(jm, jd)}, ${joinIso.slice(0, 4)}`;
+    }
+    return {
+      empId: emp.empId || '',
+      email: emp.email || '',
+      name: emp.name || '',
+      department: emp.department || '',
+      subDepartment: emp.subDepartment || '',
+      designation: emp.designation || '',
+      location: emp.location || '',
+      floor: emp.floor || '',
+      workstation: emp.workstation || '',
+      reportingManager: emp.reportingManager || '',
+      employeeType: emp.employeeType || '',
+      workPhone: emp.workPhone || '',
+      experience: emp.experience || '',
+      employeeStatus: emp.employeeStatus || 'Active',
+      birthDayLabel: dobMonthDay,
+      joiningDateLabel: joinLabel,
+      avatarUrl: emp.empId
+        ? `/api/zoho/avatar?empId=${encodeURIComponent(emp.empId)}`
+        : null,
+    };
+  });
 
   return {
+    profiles,
     birthdays: {
       today: todayBirthdays,
       upcoming: upcomingBirthdays,
+      nextYearRound: birthdays.filter((b) => !b.isToday).slice(0, 12),
       allCount: birthdays.length,
       hasDobField,
       directoryCount: employees.length,
@@ -397,6 +434,7 @@ export function buildPeopleHub({
 
   return {
     todayIso,
+    profiles: dirNormalized.profiles,
     holidays: normalizeHolidaysList(holidays, todayIso),
     leaveTracker: normalizeLeaveTracker({ leaveEntries, leaveBalances, todayIso }),
     birthdays: dirNormalized.birthdays,

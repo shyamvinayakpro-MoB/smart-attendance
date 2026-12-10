@@ -78,6 +78,8 @@ test('buildPeopleHub normalizes upcoming holidays, leave balances, birthdays, ne
   assert.equal(hub.birthdays.today[0].name, 'Alex Rivera');
   assert.equal(hub.birthdays.upcoming.length, 1);
   assert.equal(hub.birthdays.upcoming[0].daysUntil, 12);
+  assert.equal(hub.profiles.length, 2);
+  assert.equal(hub.profiles[0].birthDayLabel, 'Dec 10');
 
   assert.equal(hub.newHires.recent.length, 1);
   assert.equal(hub.newHires.recent[0].name, 'Alex Rivera');

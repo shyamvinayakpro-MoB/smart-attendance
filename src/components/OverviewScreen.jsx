@@ -490,9 +490,13 @@ export default function OverviewScreen({
                     cursor: 'pointer',
                   }}
                 >
-                  <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Birthdays &amp; New Hires</div>
+                  <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>People &amp; Birthdays</div>
                   <div className="mono" style={{ fontSize: 13, fontWeight: 600, marginTop: 2 }}>
-                    {(data.peopleHub.birthdays?.today?.length || 0) + (data.peopleHub.birthdays?.upcoming?.length || 0)} birthdays · {data.peopleHub.newHires?.recent?.length || 0} new hires
+                    {(data.peopleHub.birthdays?.today?.length || 0) + (data.peopleHub.birthdays?.upcoming?.length || 0) > 0
+                      ? `${(data.peopleHub.birthdays?.today?.length || 0) + (data.peopleHub.birthdays?.upcoming?.length || 0)} birthdays · ${data.peopleHub.newHires?.recent?.length || 0} new hires`
+                      : data.peopleHub.birthdays?.nextYearRound?.[0]
+                        ? `Next bday: ${data.peopleHub.birthdays.nextYearRound[0].monthDayLabel}`
+                        : `${data.peopleHub.profiles?.length || 0} profile · ${data.peopleHub.newHires?.recent?.length || 0} new hires`}
                   </div>
                 </button>
 

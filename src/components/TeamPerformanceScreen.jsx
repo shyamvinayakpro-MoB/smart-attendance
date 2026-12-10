@@ -1,10 +1,12 @@
-import { Cake, KeyRound, Target, UserPlus } from 'lucide-react';
+import { Building2, Cake, KeyRound, Target, UserPlus } from 'lucide-react';
 import UserAvatar from './UserAvatar.jsx';
 
 export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
+  const profiles = peopleHub?.profiles || [];
   const birthdays = peopleHub?.birthdays || {
     today: [],
     upcoming: [],
+    nextYearRound: [],
     allCount: 0,
     hasDobField: false,
     directoryCount: 0,
@@ -22,13 +24,123 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
     kras: [],
   };
 
-  const allShownBirthdays = [
+  const nearbyBirthdays = [
     ...(birthdays.today || []),
     ...(birthdays.upcoming || []),
   ];
+  const shownBirthdays =
+    nearbyBirthdays.length > 0 ? nearbyBirthdays : (birthdays.nextYearRound || []);
+  const isSelfOnlyDirectory = (birthdays.directoryCount || profiles.length) <= 1;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Zoho People Profile Details */}
+      <section className="card">
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
+              <Building2 size={16} color="var(--primary)" />
+              Zoho People Directory &amp; Profile Details
+            </h2>
+            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--on-surface-variant)' }}>
+              {isSelfOnlyDirectory
+                ? 'Live employee profile returned by Zoho People (employee directory permission is self-only)'
+                : `${profiles.length} active profiles returned by Zoho People`}
+            </p>
+          </div>
+          <span className="status-pill neutral">
+            {profiles.length} profile{profiles.length === 1 ? '' : 's'}
+          </span>
+        </div>
+
+        {profiles.length === 0 ? (
+          <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)' }}>
+            No employee profile records returned from Zoho People yet.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {profiles.map((p) => (
+              <div
+                key={p.empId || p.email || p.name}
+                style={{
+                  padding: 14,
+                  borderRadius: 10,
+                  background: 'var(--surface-low)',
+                  border: '1px solid var(--outline-variant)',
+                }}
+              >
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                    <UserAvatar name={p.name} avatarUrl={p.avatarUrl} size={44} radius={22} />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 15, fontWeight: 700 }}>{p.name}</div>
+                      <div className="wrap-anywhere" style={{ fontSize: 12.5, color: 'var(--on-surface-variant)' }}>
+                        {[p.designation, p.department, p.subDepartment].filter(Boolean).join(' · ')}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {p.empId && <span className="status-pill neutral mono">{p.empId}</span>}
+                    <span className="status-pill present">{p.employeeStatus || 'Active'}</span>
+                  </div>
+                </div>
+
+                <div className="grid-4" style={{ gap: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Email</div>
+                    <div className="mono wrap-anywhere" style={{ fontSize: 12.5, fontWeight: 600, marginTop: 2 }}>
+                      {p.email || '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Location &amp; Floor</div>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, marginTop: 2 }}>
+                      {[p.location, p.floor ? `Floor ${p.floor}` : ''].filter(Boolean).join(' · ') || '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Workstation</div>
+                    <div className="mono" style={{ fontSize: 12.5, fontWeight: 600, marginTop: 2 }}>
+                      {p.workstation || '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Reporting Manager</div>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, marginTop: 2 }}>
+                      {p.reportingManager || '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Date of Joining</div>
+                    <div className="mono" style={{ fontSize: 12.5, fontWeight: 600, marginTop: 2 }}>
+                      {p.joiningDateLabel || '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Birth Date</div>
+                    <div className="mono" style={{ fontSize: 12.5, fontWeight: 600, marginTop: 2 }}>
+                      {p.birthDayLabel || '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Employee Type</div>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, marginTop: 2 }}>
+                      {p.employeeType || '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>Experience</div>
+                    <div className="mono" style={{ fontSize: 12.5, fontWeight: 600, marginTop: 2 }}>
+                      {p.experience || '—'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* Birthdays & New Hires 2-Column Row */}
       <div className="grid-2">
         {/* Birthdays Card */}
@@ -40,23 +152,25 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
                 Birthdays
               </h2>
               <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--on-surface-variant)' }}>
-                Today &amp; upcoming 45 days across Zoho directory
+                {nearbyBirthdays.length > 0
+                  ? 'Today & upcoming 45 days across Zoho directory'
+                  : 'Next scheduled birthdays from accessible Zoho records'}
               </p>
             </div>
-            <span className="status-pill neutral">{allShownBirthdays.length} upcoming</span>
+            <span className="status-pill neutral">{shownBirthdays.length} listed</span>
           </div>
 
           {!birthdays.hasDobField ? (
             <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)', lineHeight: 1.55 }}>
               Date of Birth fields were not returned by Zoho People (P_EmployeeView). Your organization role may restrict directory birth-date visibility.
             </div>
-          ) : allShownBirthdays.length === 0 ? (
+          ) : shownBirthdays.length === 0 ? (
             <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)' }}>
-              No team birthdays scheduled in the next 45 days ({birthdays.allCount} profiles with DOB checked).
+              No team birthdays scheduled ({birthdays.allCount} profiles with DOB checked).
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {allShownBirthdays.map((b) => (
+              {shownBirthdays.map((b) => (
                 <div
                   key={`${b.empId || b.email}-${b.nextOccurrenceIso}`}
                   style={{
@@ -89,6 +203,11 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
                   </div>
                 </div>
               ))}
+              {isSelfOnlyDirectory && (
+                <div style={{ fontSize: 12, color: 'var(--on-surface-variant)', paddingTop: 2 }}>
+                  Note: Your Zoho HR role grants self-only Employee form access, so only your own birthday is returned via the API.
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -113,8 +232,8 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
               Date of Joining fields were not returned by Zoho People (P_EmployeeView). Your organization role may restrict full employee directory access.
             </div>
           ) : (newHires.recent || []).length === 0 ? (
-            <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)' }}>
-              No new hires joined within the last {newHires.windowDays || 90} days ({newHires.directoryCount} profiles checked).
+            <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)', lineHeight: 1.55 }}>
+              No new hires joined within the last {newHires.windowDays || 90} days across accessible Zoho profiles ({newHires.directoryCount} profile{newHires.directoryCount === 1 ? '' : 's'} returned by your Zoho HR role).
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

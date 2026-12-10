@@ -459,7 +459,8 @@ export async function fetchHolidays({ sdate, edate, userId } = {}) {
   try {
     const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
     const legacy = await zohoFetch(`/people/api/leave/getHolidays${q}`);
-    const list = legacy?.response?.result?.Holiday || legacy?.result?.Holiday;
+    const rawRes = legacy?.response?.result ?? legacy?.result;
+    const list = Array.isArray(rawRes) ? rawRes : rawRes?.Holiday;
     if (Array.isArray(list)) return list;
   } catch (err) {
     console.warn('[zohoClient] Holidays unavailable (scope or permission):', err.message);
@@ -544,12 +545,18 @@ export async function fetchEmployeesDirectory() {
       const lastName = rec?.LastName || rec?.['Last Name'] || '';
       const fullName = `${firstName} ${lastName}`.trim() || rec?.FullName || email || empId;
       const department = rec?.Department || '';
+      const subDepartment = rec?.['Sub-department'] || rec?.Sub_department || '';
       const designation = rec?.Designation || '';
-      const location = rec?.Location || '';
-      const reportingManager = rec?.['Reporting Manager'] || '';
-      const workstation = rec?.['Seating Location (Workstation)'] || '';
+      const location = rec?.Location || rec?.LocationName || '';
+      const floor = rec?.Floor || '';
+      const reportingManager = rec?.['Reporting Manager'] || rec?.Reporting_To || '';
+      const workstation = rec?.['Seating Location (Workstation)'] || rec?.Workstation_Number || '';
+      const employeeType = rec?.['Employee type'] || rec?.Employee_type || '';
+      const workPhone = rec?.['Work phone'] || rec?.Work_phone || '';
+      const experience = rec?.['MariApps Experience'] || rec?.['Experience.displayValue'] || '';
       const dateOfBirth = String(
-        rec?.Date_of_birth ||
+        rec?.['Birth Date'] ||
+          rec?.Date_of_birth ||
           rec?.DateofBirth ||
           rec?.['Date of Birth'] ||
           rec?.['Date of birth'] ||
@@ -568,6 +575,7 @@ export async function fetchEmployeesDirectory() {
         rec?.Employeestatus ||
           rec?.EmployeeStatus ||
           rec?.['Employee Status'] ||
+          rec?.['Employee status'] ||
           'Active'
       ).trim();
       const rawPhoto = String(rec?.Photo_downloadUrl || rec?.Photo || '').trim();
@@ -582,10 +590,15 @@ export async function fetchEmployeesDirectory() {
         email,
         name: fullName,
         department,
+        subDepartment,
         designation,
         location,
+        floor,
         reportingManager,
         workstation,
+        employeeType,
+        workPhone,
+        experience,
         dateOfBirth,
         dateOfJoining,
         employeeStatus,
