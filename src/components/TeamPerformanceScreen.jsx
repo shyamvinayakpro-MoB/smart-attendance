@@ -438,7 +438,7 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
               Zoho Dashboard Announcements
             </h2>
             <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--on-surface-variant)' }}>
-              Company announcements &amp; home feed notices (<code className="mono">ZOHOPEOPLE.dashboard.ALL</code>)
+              Company announcements &amp; home feed notices (<code className="mono">ZOHOPEOPLE.announcement.ALL</code>)
             </p>
           </div>
           {announcements.status === 'scope_required' && onOpenOAuthModal && (
@@ -452,7 +452,7 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
         {announcements.status === 'scope_required' ? (
           <div className="alert-banner error" style={{ marginBottom: 0 }}>
             <span>
-              <strong>Scope Needed:</strong> {announcements.errorMessage || 'Authorize ZOHOPEOPLE.dashboard.ALL to sync Home Dashboard Announcements.'}
+              <strong>Scope Needed:</strong> {announcements.errorMessage || 'Authorize ZOHOPEOPLE.announcement.ALL to sync Home Announcements.'}
             </span>
           </div>
         ) : (announcements.announcements || []).length === 0 ? (

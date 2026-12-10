@@ -5,6 +5,7 @@ const ZOHO_SCOPES = [
   'ZOHOPEOPLE.leave.READ',
   'ZOHOPEOPLE.forms.READ',
   'ZOHOPEOPLE.performance.READ',
+  'ZOHOPEOPLE.announcement.ALL',
   'ZOHOPEOPLE.dashboard.ALL',
   'AaaServer.profile.READ',
 ].join(',');
@@ -951,7 +952,7 @@ export async function fetchPerformanceInsights({ empId, erecno, emailId } = {}) 
 
 /**
  * Fetches Zoho Home Dashboard announcements and dashboard widget birthdays
- * (requires ZOHOPEOPLE.dashboard.ALL or forms/announcement access; non-fatal if not authorized).
+ * (non-fatal if not authorized).
  */
 export async function fetchDashboardHomeDetails() {
   const output = {
@@ -975,18 +976,19 @@ export async function fetchDashboardHomeDetails() {
     );
   }
 
+  let announcementDenied = false;
+  let announcementLoaded = false;
+
   for (const endpoint of [
-    '/people/api/dashboard/getAnnouncements',
     '/people/api/announcement/getAllAnnouncement?startIdx=1',
+    '/people/api/dashboard/getAnnouncements',
   ]) {
     try {
       const payload = await zohoFetch(endpoint);
       if (payload?.response?.status === 1) {
         const msg = payload?.response?.errors?.message || '';
         if (isScopeOrPerm(msg)) {
-          output.permissionDenied = true;
-          output.errorMessage =
-            'Authorize ZOHOPEOPLE.dashboard.ALL in Zoho OAuth Settings to sync Home Dashboard Announcements & Birthday widgets.';
+          announcementDenied = true;
         }
         continue;
       }
@@ -998,30 +1000,28 @@ export async function fetchDashboardHomeDetails() {
           : Array.isArray(rawRes?.announcements)
             ? rawRes.announcements
             : [];
-      if (list.length > 0) {
-        output.announcements = list;
-        break;
-      }
+      announcementLoaded = true;
+      announcementDenied = false;
+      output.announcements = list;
+      console.log(`[zohoClient] announcements (${endpoint}) count=${list.length}`);
+      break;
     } catch (err) {
+      console.warn(`[zohoClient] announcements (${endpoint}) skipped:`, err.message);
       if (isScopeOrPerm(err.message)) {
-        output.permissionDenied = true;
-        output.errorMessage =
-          'Authorize ZOHOPEOPLE.dashboard.ALL in Zoho OAuth Settings to sync Home Dashboard Announcements & Birthday widgets.';
+        announcementDenied = true;
       }
     }
   }
 
+  if (!announcementLoaded && announcementDenied) {
+    output.permissionDenied = true;
+    output.errorMessage =
+      'Authorize ZOHOPEOPLE.announcement.ALL in Zoho OAuth Settings to view Home Announcements.';
+  }
+
   try {
     const payload = await zohoFetch('/people/api/dashboard/getBirthdays');
-    if (payload?.response?.status === 1) {
-      const msg = payload?.response?.errors?.message || '';
-      if (isScopeOrPerm(msg)) {
-        output.permissionDenied = true;
-        output.errorMessage =
-          output.errorMessage ||
-          'Authorize ZOHOPEOPLE.dashboard.ALL in Zoho OAuth Settings to sync Home Dashboard Announcements & Birthday widgets.';
-      }
-    } else {
+    if (payload?.response?.status !== 1) {
       const rawRes = payload?.response?.result ?? payload?.data ?? payload?.result;
       const list = Array.isArray(rawRes)
         ? rawRes
@@ -1035,12 +1035,7 @@ export async function fetchDashboardHomeDetails() {
       }
     }
   } catch (err) {
-    if (isScopeOrPerm(err.message)) {
-      output.permissionDenied = true;
-      output.errorMessage =
-        output.errorMessage ||
-        'Authorize ZOHOPEOPLE.dashboard.ALL in Zoho OAuth Settings to sync Home Dashboard Announcements & Birthday widgets.';
-    }
+    console.warn('[zohoClient] dashboard/getBirthdays skipped:', err.message);
   }
 
   return output;
