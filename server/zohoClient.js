@@ -1014,7 +1014,9 @@ export async function fetchDashboardHomeDetails() {
  */
 export async function fetchPermissionApprovals() {
   try {
-    const payload = await zohoFetch('/people/api/attendance/getPermissionApprovals?status=-3');
+    const payload = await zohoFetch('/people/api/attendance/getPermissionApprovals?status=-3', {
+      method: 'POST',
+    });
     if (payload?.response?.status === 1) {
       return [];
     }

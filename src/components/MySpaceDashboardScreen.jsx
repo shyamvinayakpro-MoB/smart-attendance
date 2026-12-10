@@ -54,9 +54,9 @@ export default function MySpaceDashboardScreen({
   const announcements = peopleHub?.announcements || { status: 'empty', announcements: [] };
   const performance = peopleHub?.performance || { status: 'empty', goals: [], kras: [] };
 
-  const weeklyMins = activeEmployeeWeek?.weeklyEffectiveMinutes ?? 0;
-  const weeklyTargetMins = (policy.weeklyTargetHours || 40) * 60;
-  const weeklyComplete = weeklyMins >= weeklyTargetMins;
+  const weeklyMins = activeEmployeeWeek?.effectiveWorkingMinutes ?? 0;
+  const weeklyTargetMins = Math.round((policy.weeklyTargetHours || 40) * 60);
+  const weeklyComplete = activeEmployeeWeek?.completed40h ?? (weeklyMins >= weeklyTargetMins);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
