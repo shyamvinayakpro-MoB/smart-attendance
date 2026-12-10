@@ -1,10 +1,12 @@
 import {
   Activity,
   BarChart2,
+  Building2,
   Calendar,
   CalendarCheck,
   Clock3,
   FileText,
+  LayoutDashboard,
   LayoutGrid,
   Palmtree,
   PanelLeftClose,
@@ -13,16 +15,31 @@ import {
   Users,
 } from 'lucide-react';
 
-const NAV_ITEMS = [
-  { id: 'overview', label: 'Overview', icon: LayoutGrid },
-  { id: 'attendance', label: 'My Attendance', icon: CalendarCheck },
-  { id: 'timeline', label: 'Timeline', icon: Activity },
-  { id: 'weekly', label: 'Weekly Analytics', icon: BarChart2 },
-  { id: 'calendar', label: 'Monthly Calendar', icon: Calendar },
-  { id: 'leaves', label: 'Leave & Holidays', icon: Palmtree },
-  { id: 'people', label: 'People & Goals', icon: Users },
-  { id: 'reports', label: 'Reports', icon: FileText },
-  { id: 'settings', label: 'Settings', icon: Settings },
+const NAV_GROUPS = [
+  {
+    title: 'My Space',
+    items: [
+      { id: 'overview', label: 'Overview', icon: LayoutGrid },
+      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { id: 'calendar', label: 'Calendar', icon: Calendar },
+      { id: 'attendance', label: 'My Attendance', icon: CalendarCheck },
+      { id: 'timeline', label: 'Timeline', icon: Activity },
+      { id: 'weekly', label: 'Weekly Analytics', icon: BarChart2 },
+      { id: 'leaves', label: 'Leave & Holidays', icon: Palmtree },
+      { id: 'reports', label: 'Reports', icon: FileText },
+    ],
+  },
+  {
+    title: 'Team & Org',
+    items: [
+      { id: 'team', label: 'Team', icon: Users },
+      { id: 'organization', label: 'Organization', icon: Building2 },
+    ],
+  },
+  {
+    title: 'System',
+    items: [{ id: 'settings', label: 'Settings', icon: Settings }],
+  },
 ];
 
 export default function Sidebar({
@@ -75,25 +92,32 @@ export default function Sidebar({
           </div>
 
           <nav className="sidebar-nav" aria-label="Main navigation">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = activeScreen === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`nav-item ${active ? 'active' : ''}`}
-                  onClick={() => {
-                    onNavigate(item.id);
-                    onCloseMobile?.();
-                  }}
-                  title={collapsed && !mobileOpen ? item.label : undefined}
-                >
-                  <Icon size={17} style={{ flexShrink: 0 }} />
-                  {(!collapsed || mobileOpen) && <span>{item.label}</span>}
-                </button>
-              );
-            })}
+            {NAV_GROUPS.map((group) => (
+              <div key={group.title}>
+                {(!collapsed || mobileOpen) && (
+                  <div className="nav-section-label">{group.title}</div>
+                )}
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeScreen === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`nav-item ${active ? 'active' : ''}`}
+                      onClick={() => {
+                        onNavigate(item.id);
+                        onCloseMobile?.();
+                      }}
+                      title={collapsed && !mobileOpen ? item.label : undefined}
+                    >
+                      <Icon size={17} style={{ flexShrink: 0 }} />
+                      {(!collapsed || mobileOpen) && <span>{item.label}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
         </div>
 

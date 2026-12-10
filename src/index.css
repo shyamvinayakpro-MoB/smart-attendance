@@ -176,6 +176,84 @@ body {
   font-weight: 600;
 }
 
+.nav-section-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--on-surface-variant);
+  padding: 10px 12px 4px;
+}
+
+/* Zoho People Workspace Section Strip */
+.zoho-nav-strip {
+  background: var(--surface-lowest);
+  border: 1px solid var(--outline-variant);
+  border-radius: 10px;
+  padding: 6px 14px 0;
+  margin-bottom: 16px;
+}
+
+.zoho-space-tabs {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-bottom: 1px solid var(--outline-variant);
+  overflow-x: auto;
+}
+
+.zoho-space-tab {
+  border: none;
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 2px 10px;
+  cursor: pointer;
+  border-bottom: 2.5px solid transparent;
+  margin-bottom: -1px;
+  white-space: nowrap;
+}
+
+.zoho-space-tab:hover {
+  color: var(--on-surface);
+}
+
+.zoho-space-tab.active {
+  color: var(--primary);
+  border-bottom-color: var(--primary-container);
+}
+
+.zoho-sub-tabs {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-top: 2px;
+  overflow-x: auto;
+}
+
+.zoho-sub-tab {
+  border: none;
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 8px 2px 9px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+
+.zoho-sub-tab:hover {
+  color: var(--on-surface);
+}
+
+.zoho-sub-tab.active {
+  color: var(--primary);
+  font-weight: 600;
+  border-bottom-color: var(--primary-container);
+}
+
 .sidebar-footer {
   padding: 14px 16px;
   border-top: 1px solid var(--outline-variant);

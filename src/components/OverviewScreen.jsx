@@ -479,7 +479,7 @@ export default function OverviewScreen({
 
                 <button
                   type="button"
-                  onClick={() => onNavigate('people')}
+                  onClick={() => onNavigate('team')}
                   style={{
                     textAlign: 'left',
                     padding: 10,
@@ -502,7 +502,7 @@ export default function OverviewScreen({
 
                 <button
                   type="button"
-                  onClick={() => onNavigate('people')}
+                  onClick={() => onNavigate('organization')}
                   style={{
                     textAlign: 'left',
                     padding: 10,

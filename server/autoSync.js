@@ -12,6 +12,7 @@ import {
   fetchLeaveBalanceAndTypes,
   fetchLeaveEntries,
   fetchPerformanceInsights,
+  fetchPermissionApprovals,
   fetchUserAttendanceReport,
   getTokenHealth,
 } from './zohoClient.js';
@@ -218,7 +219,7 @@ export async function runSyncNow(trigger = 'auto') {
       (primaryEmp?.empId ? employeeDirectory.get(primaryEmp.empId) : null) ||
       null;
 
-    const [leaveBalances, performanceResult, fallbackUserHolidays, deptMembers, dashboardHome] = await Promise.all([
+    const [leaveBalances, performanceResult, fallbackUserHolidays, deptMembers, dashboardHome, permissionApprovals] = await Promise.all([
       fetchLeaveBalanceAndTypes({
         erecno: primaryDirEntry?.erecno,
         userId: primaryEmp?.empId,
@@ -238,6 +239,7 @@ export async function runSyncNow(trigger = 'auto') {
         : Promise.resolve([]),
       fetchDepartmentMembers(primaryDirEntry?.department || primaryEmp?.department).catch(() => []),
       fetchDashboardHomeDetails().catch(() => null),
+      fetchPermissionApprovals().catch(() => []),
     ]);
 
     const fallbackDeptId = deptMembers.find((m) => m.departmentId)?.departmentId || primaryDirEntry?.departmentId;
@@ -269,6 +271,7 @@ export async function runSyncNow(trigger = 'auto') {
       departmentRecords: resolvedDepartmentRecords,
       performanceResult,
       dashboardHome,
+      permissionApprovals,
       primaryDepartment: primaryDirEntry?.department || primaryEmp?.department || '',
     });
 

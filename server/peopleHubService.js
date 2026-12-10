@@ -241,6 +241,22 @@ export function normalizeLeaveTracker({ leaveEntries = [], leaveBalances = [], t
   };
 }
 
+function computeNextAnnualDate(todayIso, month, day) {
+  const [ty, tm, td] = todayIso.split('-').map(Number);
+  let nextYear = ty;
+  const thisYearIso = `${String(ty).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  if (thisYearIso < todayIso) {
+    nextYear = ty + 1;
+  }
+  const nextIso = `${String(nextYear).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return {
+    nextYear,
+    nextIso,
+    daysUntil: diffDaysIso(todayIso, nextIso),
+    isToday: month === tm && day === td,
+  };
+}
+
 export function normalizeDirectoryPeople({ directoryRecords = [], todayIso, newHireWindowDays = 90 }) {
   const unique = new Map();
   for (const emp of directoryRecords) {
@@ -255,11 +271,10 @@ export function normalizeDirectoryPeople({ directoryRecords = [], todayIso, newH
   }
 
   const employees = Array.from(unique.values());
-  const [ty, tm, td] = todayIso.split('-').map(Number);
-
   const birthdays = [];
   let hasDobField = false;
   const newHires = [];
+  const anniversaries = [];
   let hasJoiningField = false;
 
   for (const emp of employees) {
@@ -267,14 +282,7 @@ export function normalizeDirectoryPeople({ directoryRecords = [], todayIso, newH
     if (dobIso) {
       hasDobField = true;
       const [, bm, bd] = dobIso.split('-').map(Number);
-      // Compute next occurrence relative to todayIso
-      let nextYear = ty;
-      const thisYearIso = `${String(ty).padStart(4, '0')}-${String(bm).padStart(2, '0')}-${String(bd).padStart(2, '0')}`;
-      if (thisYearIso < todayIso) {
-        nextYear = ty + 1;
-      }
-      const nextIso = `${String(nextYear).padStart(4, '0')}-${String(bm).padStart(2, '0')}-${String(bd).padStart(2, '0')}`;
-      const daysUntil = diffDaysIso(todayIso, nextIso);
+      const { nextIso, daysUntil, isToday } = computeNextAnnualDate(todayIso, bm, bd);
 
       birthdays.push({
         empId: emp.empId,
@@ -288,7 +296,7 @@ export function normalizeDirectoryPeople({ directoryRecords = [], todayIso, newH
         monthDayLabel: formatMonthDay(bm, bd),
         nextOccurrenceIso: nextIso,
         daysUntil,
-        isToday: bm === tm && bd === td,
+        isToday,
       });
     }
 
@@ -296,8 +304,8 @@ export function normalizeDirectoryPeople({ directoryRecords = [], todayIso, newH
     if (joinIso) {
       hasJoiningField = true;
       const daysSinceJoin = diffDaysIso(joinIso, todayIso);
+      const [jy, jm, jd] = joinIso.split('-').map(Number);
       if (daysSinceJoin !== null && daysSinceJoin >= 0 && daysSinceJoin <= newHireWindowDays) {
-        const [, jm, jd] = joinIso.split('-').map(Number);
         newHires.push({
           empId: emp.empId,
           name: emp.name,
@@ -313,14 +321,38 @@ export function normalizeDirectoryPeople({ directoryRecords = [], todayIso, newH
           daysSinceJoin,
         });
       }
+
+      if (daysSinceJoin !== null && daysSinceJoin >= 1) {
+        const { nextYear, nextIso, daysUntil, isToday } = computeNextAnnualDate(todayIso, jm, jd);
+        const yearsCompleting = Math.max(1, nextYear - jy);
+        anniversaries.push({
+          empId: emp.empId,
+          name: emp.name,
+          email: emp.email,
+          department: emp.department || '',
+          designation: emp.designation || '',
+          avatarUrl: emp.empId
+            ? `/api/zoho/avatar?empId=${encodeURIComponent(emp.empId)}`
+            : null,
+          joiningDate: joinIso,
+          monthDayLabel: formatMonthDay(jm, jd),
+          nextOccurrenceIso: nextIso,
+          daysUntil,
+          isToday,
+          yearsCompleting,
+        });
+      }
     }
   }
 
   birthdays.sort((a, b) => a.daysUntil - b.daysUntil || a.name.localeCompare(b.name));
   newHires.sort((a, b) => a.daysSinceJoin - b.daysSinceJoin || a.name.localeCompare(b.name));
+  anniversaries.sort((a, b) => a.daysUntil - b.daysUntil || a.name.localeCompare(b.name));
 
   const todayBirthdays = birthdays.filter((b) => b.isToday);
   const upcomingBirthdays = birthdays.filter((b) => !b.isToday && b.daysUntil <= 45);
+  const todayAnniversaries = anniversaries.filter((a) => a.isToday);
+  const upcomingAnniversaries = anniversaries.filter((a) => !a.isToday && a.daysUntil <= 45);
   const profiles = employees.map((emp) => {
     const dobIso = parseFlexibleDateIso(emp.dateOfBirth);
     const joinIso = parseFlexibleDateIso(emp.dateOfJoining);
@@ -365,6 +397,14 @@ export function normalizeDirectoryPeople({ directoryRecords = [], todayIso, newH
       nextYearRound: birthdays.filter((b) => !b.isToday).slice(0, 12),
       allCount: birthdays.length,
       hasDobField,
+      directoryCount: employees.length,
+    },
+    anniversaries: {
+      today: todayAnniversaries,
+      upcoming: upcomingAnniversaries,
+      nextYearRound: anniversaries.filter((a) => !a.isToday).slice(0, 12),
+      allCount: anniversaries.length,
+      hasJoiningField,
       directoryCount: employees.length,
     },
     newHires: {
@@ -601,6 +641,38 @@ export function normalizeDashboardHome(dashboardHome = null) {
   };
 }
 
+export function normalizeApprovals(permissionApprovals = []) {
+  const list = [];
+  for (let i = 0; i < (permissionApprovals || []).length; i += 1) {
+    const rec = unwrapZohoRecord(permissionApprovals[i]);
+    if (!rec || typeof rec !== 'object') continue;
+    const statusRaw = String(
+      rec?.approvalStatus ?? rec?.ApprovalStatus ?? rec?.status ?? 'Pending'
+    ).trim();
+    const statusLabel =
+      statusRaw === '-1'
+        ? 'Pending'
+        : statusRaw === '1'
+          ? 'Approved'
+          : statusRaw === '0'
+            ? 'Rejected'
+            : statusRaw;
+    list.push({
+      id: String(rec?.id || rec?.reqId || rec?.recordId || `perm-${i}`),
+      title: String(rec?.reqType || rec?.type || rec?.reason || 'Attendance / Permission Request').trim(),
+      date: parseFlexibleDateIso(rec?.reqDate || rec?.date || rec?.fromDate || '') || '',
+      status: statusLabel,
+      isPending: statusLabel.toLowerCase().includes('pend') || statusRaw === '-1',
+      reason: String(rec?.reason || rec?.remarks || '').trim(),
+    });
+  }
+  return {
+    count: list.length,
+    pendingCount: list.filter((x) => x.isPending).length,
+    list,
+  };
+}
+
 export function buildPeopleHub({
   todayIso,
   holidays = [],
@@ -610,6 +682,7 @@ export function buildPeopleHub({
   departmentRecords = [],
   performanceResult = null,
   dashboardHome = null,
+  permissionApprovals = [],
   primaryDepartment = '',
 }) {
   const widgetDirRecords = Array.isArray(dashboardHome?.widgetBirthdays)
@@ -651,7 +724,9 @@ export function buildPeopleHub({
     holidays: normalizeHolidaysList(holidays, todayIso),
     leaveTracker: normalizeLeaveTracker({ leaveEntries, leaveBalances, todayIso }),
     birthdays: dirNormalized.birthdays,
+    anniversaries: dirNormalized.anniversaries,
     newHires: dirNormalized.newHires,
+    approvals: normalizeApprovals(permissionApprovals),
     performance: normalizePerformance(performanceResult),
     announcements: normalizeDashboardHome(dashboardHome),
   };

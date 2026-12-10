@@ -98,6 +98,9 @@ test('buildPeopleHub normalizes upcoming holidays, leave balances, birthdays, ne
   assert.equal(hub.newHires.recent.length, 1);
   assert.equal(hub.newHires.recent[0].name, 'Alex Rivera');
   assert.equal(hub.newHires.recent[0].daysSinceJoin, 39);
+  assert.equal(hub.anniversaries.allCount, 2);
+  assert.equal(hub.anniversaries.upcoming[0].name, 'Sam Patel');
+  assert.equal(hub.anniversaries.upcoming[0].yearsCompleting, 5);
 
   assert.equal(hub.performance.status, 'connected');
   assert.equal(hub.performance.goals.length, 1);
@@ -141,6 +144,9 @@ test('buildPeopleHub normalizes Zoho Home Dashboard announcements and widget bir
         },
       ],
     },
+    permissionApprovals: [
+      { id: 'P1', reqType: 'Regularization', reqDate: '09/12/2026', approvalStatus: '-1', reason: 'Biometric miss' },
+    ],
   });
 
   assert.equal(hub.announcements.status, 'connected');
@@ -151,4 +157,6 @@ test('buildPeopleHub normalizes Zoho Home Dashboard announcements and widget bir
   assert.equal(hub.birthdays.upcoming.length, 1);
   assert.equal(hub.birthdays.upcoming[0].name, 'Jamie Cruz');
   assert.equal(hub.birthdays.upcoming[0].daysUntil, 2);
+  assert.equal(hub.approvals.count, 1);
+  assert.equal(hub.approvals.pendingCount, 1);
 });

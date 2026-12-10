@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
   AlertCircle,
-  CalendarCheck,
+  Building2,
+  Calendar,
+  LayoutDashboard,
   LayoutGrid,
-  Palmtree,
   Users,
 } from 'lucide-react';
 import Sidebar from './components/Sidebar.jsx';
 import TopBar from './components/TopBar.jsx';
 import EmptyZohoState from './components/EmptyZohoState.jsx';
 import OverviewScreen from './components/OverviewScreen.jsx';
+import MySpaceDashboardScreen from './components/MySpaceDashboardScreen.jsx';
 import MyAttendanceScreen from './components/MyAttendanceScreen.jsx';
 import TimelineScreen from './components/TimelineScreen.jsx';
 import WeeklyAnalyticsScreen from './components/WeeklyAnalyticsScreen.jsx';
@@ -25,13 +26,15 @@ import { formatLongDate, formatShortHumanDate } from './utils/attendanceFormatte
 import { apiFetch, getServerBaseUrl, isNativeCapacitor } from './utils/apiUrl.js';
 
 const SCREEN_META = {
-  overview: 'Overview',
+  overview: 'My Space · Overview',
+  dashboard: 'My Space · Dashboard',
+  calendar: 'My Space · Calendar',
   attendance: 'My Attendance',
   timeline: 'Attendance Timeline',
   weekly: 'Weekly Analytics',
-  calendar: 'Monthly Calendar',
   leaves: 'Leave & Holidays',
-  people: 'People & Goals',
+  team: 'Team',
+  organization: 'Organization',
   reports: 'Reports',
   settings: 'Settings',
 };
@@ -222,6 +225,8 @@ export default function App() {
 
   if (activeScreen === 'overview') {
     headerSubtitle = formatLongDate(data?.anchorDate);
+  } else if (activeScreen === 'dashboard') {
+    headerSubtitle = 'Zoho Home Widgets, Leaves, Holidays & Approvals';
   } else if (activeScreen === 'timeline') {
     headerSubtitle = formatLongDate(effectiveDate);
     stepperLabel = formatShortHumanDate(effectiveDate);
@@ -236,8 +241,10 @@ export default function App() {
     headerSubtitle = activeEmployee?.monthlyStats?.monthLabel || '';
   } else if (activeScreen === 'leaves') {
     headerSubtitle = 'Leave Tracker, Balances & Holidays';
-  } else if (activeScreen === 'people') {
-    headerSubtitle = 'Birthdays, New Hires & Performance';
+  } else if (activeScreen === 'team') {
+    headerSubtitle = 'Department Roster, Profile, Birthdays & New Hires';
+  } else if (activeScreen === 'organization') {
+    headerSubtitle = 'Announcements, Departments, Holidays & Performance';
   } else if (activeScreen === 'settings') {
     headerSubtitle = 'Zoho People & Policy';
   }
@@ -346,6 +353,58 @@ export default function App() {
             />
           ) : (
             <>
+              {activeScreen !== 'settings' && (
+                <div className="zoho-nav-strip" role="navigation" aria-label="Zoho workspace sections">
+                  <div className="zoho-space-tabs">
+                    <button
+                      type="button"
+                      className={`zoho-space-tab ${activeScreen !== 'team' && activeScreen !== 'organization' ? 'active' : ''}`}
+                      onClick={() => setActiveScreen('overview')}
+                    >
+                      My Space
+                    </button>
+                    <button
+                      type="button"
+                      className={`zoho-space-tab ${activeScreen === 'team' ? 'active' : ''}`}
+                      onClick={() => setActiveScreen('team')}
+                    >
+                      Team
+                    </button>
+                    <button
+                      type="button"
+                      className={`zoho-space-tab ${activeScreen === 'organization' ? 'active' : ''}`}
+                      onClick={() => setActiveScreen('organization')}
+                    >
+                      Organization
+                    </button>
+                  </div>
+
+                  {activeScreen !== 'team' && activeScreen !== 'organization' && (
+                    <div className="zoho-sub-tabs">
+                      {[
+                        { id: 'overview', label: 'Overview' },
+                        { id: 'dashboard', label: 'Dashboard' },
+                        { id: 'calendar', label: 'Calendar' },
+                        { id: 'attendance', label: 'Attendance' },
+                        { id: 'timeline', label: 'Timeline' },
+                        { id: 'weekly', label: 'Weekly' },
+                        { id: 'leaves', label: 'Leave Tracker' },
+                        { id: 'reports', label: 'Reports' },
+                      ].map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          className={`zoho-sub-tab ${activeScreen === t.id ? 'active' : ''}`}
+                          onClick={() => setActiveScreen(t.id)}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {activeScreen === 'overview' && (
                 <OverviewScreen
                   data={data}
@@ -354,6 +413,17 @@ export default function App() {
                   activeEmployeeWeek={activeEmployeeWeek}
                   onNavigate={setActiveScreen}
                   onInspectDate={handleInspectDate}
+                />
+              )}
+
+              {activeScreen === 'dashboard' && (
+                <MySpaceDashboardScreen
+                  data={data}
+                  activeEmployee={activeEmployee}
+                  activeEmployeeWeek={activeEmployeeWeek}
+                  peopleHub={data?.peopleHub}
+                  onNavigate={setActiveScreen}
+                  onOpenOAuthModal={() => setOauthModalOpen(true)}
                 />
               )}
 
@@ -394,9 +464,18 @@ export default function App() {
                 <LeaveHolidaysScreen peopleHub={data?.peopleHub} />
               )}
 
-              {activeScreen === 'people' && (
+              {activeScreen === 'team' && (
                 <TeamPerformanceScreen
                   peopleHub={data?.peopleHub}
+                  sectionMode="team"
+                  onOpenOAuthModal={() => setOauthModalOpen(true)}
+                />
+              )}
+
+              {activeScreen === 'organization' && (
+                <TeamPerformanceScreen
+                  peopleHub={data?.peopleHub}
+                  sectionMode="organization"
                   onOpenOAuthModal={() => setOauthModalOpen(true)}
                 />
               )}
@@ -455,10 +534,10 @@ export default function App() {
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
         {[
           { id: 'overview', label: 'Overview', icon: LayoutGrid },
-          { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
-          { id: 'timeline', label: 'Timeline', icon: Activity },
-          { id: 'leaves', label: 'Leaves', icon: Palmtree },
-          { id: 'people', label: 'People', icon: Users },
+          { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+          { id: 'calendar', label: 'Calendar', icon: Calendar },
+          { id: 'team', label: 'Team', icon: Users },
+          { id: 'organization', label: 'Org', icon: Building2 },
         ].map((item) => {
           const Icon = item.icon;
           return (

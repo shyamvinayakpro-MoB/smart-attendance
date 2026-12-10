@@ -1,18 +1,29 @@
 import { useMemo, useState } from 'react';
-import { Building2, Cake, KeyRound, Layers, Megaphone, Target, UserPlus, Users } from 'lucide-react';
+import { Award, Building2, Cake, CalendarDays, KeyRound, Layers, Megaphone, Target, UserPlus, Users } from 'lucide-react';
 import UserAvatar from './UserAvatar.jsx';
 
-export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
+export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal, sectionMode = 'all' }) {
   const [deptSearch, setDeptSearch] = useState('');
+  const showTeamSection = sectionMode === 'all' || sectionMode === 'team';
+  const showOrgSection = sectionMode === 'all' || sectionMode === 'organization';
   const profiles = peopleHub?.profiles || [];
   const teamDepartment = peopleHub?.teamDepartment || { departmentName: '', members: [] };
   const departments = peopleHub?.departments || { count: 0, list: [] };
+  const holidays = peopleHub?.holidays || { upcoming: [], all: [], count: 0, upcomingCount: 0 };
   const birthdays = peopleHub?.birthdays || {
     today: [],
     upcoming: [],
     nextYearRound: [],
     allCount: 0,
     hasDobField: false,
+    directoryCount: 0,
+  };
+  const anniversaries = peopleHub?.anniversaries || {
+    today: [],
+    upcoming: [],
+    nextYearRound: [],
+    allCount: 0,
+    hasJoiningField: false,
     directoryCount: 0,
   };
   const newHires = peopleHub?.newHires || {
@@ -39,6 +50,12 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
   ];
   const shownBirthdays =
     nearbyBirthdays.length > 0 ? nearbyBirthdays : (birthdays.nextYearRound || []);
+  const nearbyAnniversaries = [
+    ...(anniversaries.today || []),
+    ...(anniversaries.upcoming || []),
+  ];
+  const shownAnniversaries =
+    nearbyAnniversaries.length > 0 ? nearbyAnniversaries : (anniversaries.nextYearRound || []);
   const isSelfOnlyDirectory = (birthdays.directoryCount || profiles.length) <= 1;
 
   const filteredDepartments = useMemo(() => {
@@ -56,8 +73,10 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Zoho People Profile Details */}
-      <section className="card">
+      {showTeamSection && (
+        <>
+          {/* Zoho People Profile Details */}
+          <section className="card">
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
@@ -232,7 +251,11 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
           </div>
         )}
       </section>
+        </>
+      )}
 
+      {showOrgSection && (
+        <>
       {/* Organization Departments Directory */}
       <section className="card">
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
@@ -295,6 +318,60 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
         )}
       </section>
 
+      {/* Organization Holidays Card */}
+      <section className="card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
+              <CalendarDays size={16} color="var(--primary)" />
+              Organization Holidays ({holidays.count || 0})
+            </h2>
+            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--on-surface-variant)' }}>
+              Annual holiday calendar returned by Zoho People
+            </p>
+          </div>
+          <span className="status-pill holiday">{holidays.upcomingCount || 0} upcoming</span>
+        </div>
+
+        {(holidays.all || []).length === 0 ? (
+          <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)' }}>
+            No organization holidays returned by Zoho People yet.
+          </div>
+        ) : (
+          <div className="grid-3" style={{ gap: 10 }}>
+            {holidays.all.map((h) => (
+              <div
+                key={`${h.date}-${h.name}`}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  background: 'var(--surface-low)',
+                  border: '1px solid var(--outline-variant)',
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>{h.name}</div>
+                  <div className="mono" style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>
+                    {h.dayName} · {h.shortDate} ({h.date})
+                  </div>
+                </div>
+                <span className={`status-pill ${h.isToday ? 'present' : h.isUpcoming ? 'holiday' : 'neutral'}`} style={{ flexShrink: 0 }}>
+                  {h.isToday ? 'Today' : h.daysUntil > 0 ? `In ${h.daysUntil}d` : `${Math.abs(h.daysUntil)}d ago`}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+        </>
+      )}
+
+      {showTeamSection && (
+        <>
       {/* Birthdays & New Hires 2-Column Row */}
       <div className="grid-2">
         {/* Birthdays Card */}
@@ -429,6 +506,65 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
         </section>
       </div>
 
+      {/* Work Anniversaries Card */}
+      <section className="card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
+              <Award size={16} color="var(--primary)" />
+              Work Anniversaries
+            </h2>
+            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--on-surface-variant)' }}>
+              Service milestones derived from Zoho Date of Joining
+            </p>
+          </div>
+          <span className="status-pill neutral">{shownAnniversaries.length} listed</span>
+        </div>
+
+        {shownAnniversaries.length === 0 ? (
+          <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)' }}>
+            No work anniversaries calculated across accessible profiles.
+          </div>
+        ) : (
+          <div className="grid-3" style={{ gap: 10 }}>
+            {shownAnniversaries.map((a) => (
+              <div
+                key={`${a.empId || a.email}-${a.nextOccurrenceIso}`}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  background: a.isToday ? 'var(--present-bg)' : 'var(--surface-low)',
+                  border: `1px solid ${a.isToday ? 'var(--present-dot)' : 'var(--outline-variant)'}`,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                  <UserAvatar name={a.name} avatarUrl={a.avatarUrl} size={34} radius={17} />
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {a.name}
+                    </div>
+                    <div className="mono" style={{ fontSize: 11.5, color: 'var(--on-surface-variant)' }}>
+                      {a.yearsCompleting} yr{a.yearsCompleting === 1 ? '' : 's'} · {a.monthDayLabel}
+                    </div>
+                  </div>
+                </div>
+                <span className={`status-pill ${a.isToday ? 'present' : 'holiday'}`} style={{ flexShrink: 0 }}>
+                  {a.isToday ? 'Today!' : `In ${a.daysUntil}d`}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+        </>
+      )}
+
+      {showOrgSection && (
+        <>
       {/* Zoho Home Dashboard Announcements */}
       <section className="card">
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
@@ -600,6 +736,8 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

@@ -1008,6 +1008,27 @@ export async function fetchDashboardHomeDetails() {
   return output;
 }
 
+/**
+ * Fetches attendance / permission approval requests using ZOHOPEOPLE.attendance.READ.
+ * status=-3 fetches All (Pending, Approved, Rejected). Non-fatal if restricted.
+ */
+export async function fetchPermissionApprovals() {
+  try {
+    const payload = await zohoFetch('/people/api/attendance/getPermissionApprovals?status=-3');
+    if (payload?.response?.status === 1) {
+      return [];
+    }
+    const rawRes = payload?.response?.result ?? payload?.result ?? payload?.data;
+    if (Array.isArray(rawRes)) return rawRes;
+    if (rawRes && typeof rawRes === 'object') {
+      return Object.values(rawRes).flatMap((v) => (Array.isArray(v) ? v : [v]));
+    }
+  } catch (err) {
+    console.warn('[zohoClient] getPermissionApprovals skipped:', err.message);
+  }
+  return [];
+}
+
 const avatarCache = new Map();
 
 export async function fetchEmployeeAvatar(photoUrl) {
