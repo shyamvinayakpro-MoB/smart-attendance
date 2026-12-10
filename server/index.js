@@ -16,6 +16,14 @@ import {
   testZohoConnection,
 } from './zohoClient.js';
 import {
+  clearSessionCookie,
+  isAuthEnabled,
+  isRequestAuthenticated,
+  requireAuthApi,
+  setSessionCookie,
+  verifyAppPassword,
+} from './authGuard.js';
+import {
   fetchDayPunchDetail,
   getDashboardPayload,
   runSyncNow,
@@ -31,9 +39,30 @@ app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT || 3001);
 
 app.use(express.json());
+app.use(requireAuthApi);
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, timestamp: new Date().toISOString() });
+});
+
+app.get('/api/auth/status', (req, res) => {
+  res.json({
+    authEnabled: isAuthEnabled(),
+    authenticated: isRequestAuthenticated(req),
+  });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  if (!verifyAppPassword(req.body?.password)) {
+    return res.status(401).json({ error: 'Incorrect access password.' });
+  }
+  setSessionCookie(req, res);
+  res.json({ ok: true });
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  clearSessionCookie(res);
+  res.json({ ok: true });
 });
 
 app.get('/api/attendance', async (_req, res) => {

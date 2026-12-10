@@ -18,6 +18,7 @@ import MonthlyCalendarScreen from './components/MonthlyCalendarScreen.jsx';
 import ReportsScreen from './components/ReportsScreen.jsx';
 import SettingsScreen from './components/SettingsScreen.jsx';
 import ZohoConnectModal from './components/ZohoConnectModal.jsx';
+import LockScreen from './components/LockScreen.jsx';
 import { formatLongDate, formatShortHumanDate } from './utils/attendanceFormatters.js';
 
 const SCREEN_META = {
@@ -45,6 +46,7 @@ export default function App() {
   const [payload, setPayload] = useState(null);
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [authRequired, setAuthRequired] = useState(false);
   const [error, setError] = useState(null);
   const [connectedToast, setConnectedToast] = useState(false);
 
@@ -60,10 +62,26 @@ export default function App() {
 
   const loadData = useCallback(async () => {
     try {
+      const authRes = await fetch('/api/auth/status');
+      if (authRes.ok) {
+        const authJson = await authRes.json();
+        if (authJson.authEnabled && !authJson.authenticated) {
+          setAuthRequired(true);
+          setLoading(false);
+          return;
+        }
+      }
+      setAuthRequired(false);
+
       const [attRes, cfgRes] = await Promise.all([
         fetch('/api/attendance'),
         fetch('/api/config'),
       ]);
+      if (attRes.status === 401) {
+        setAuthRequired(true);
+        setLoading(false);
+        return;
+      }
       if (!attRes.ok) throw new Error('Failed to load attendance telemetry');
       const attJson = await attRes.json();
       const cfgJson = cfgRes.ok ? await cfgRes.json() : null;
@@ -191,6 +209,17 @@ export default function App() {
   }
 
   const isDisconnected = meta?.requiresSetup && !data;
+
+  if (authRequired) {
+    return (
+      <LockScreen
+        onUnlocked={() => {
+          setLoading(true);
+          loadData();
+        }}
+      />
+    );
+  }
 
   return (
     <div className="layout-shell">
