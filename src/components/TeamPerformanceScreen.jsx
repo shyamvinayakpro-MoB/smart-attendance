@@ -48,7 +48,7 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
 
           {!birthdays.hasDobField ? (
             <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)', lineHeight: 1.55 }}>
-              Date of Birth fields were not returned by Zoho People (`P_EmployeeView`). Your organization role may restrict directory birth-date visibility.
+              Date of Birth fields were not returned by Zoho People (P_EmployeeView). Your organization role may restrict directory birth-date visibility.
             </div>
           ) : allShownBirthdays.length === 0 ? (
             <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)' }}>
@@ -110,7 +110,7 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
 
           {!newHires.hasJoiningField ? (
             <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)', lineHeight: 1.55 }}>
-              Date of Joining fields were not returned by Zoho People (`P_EmployeeView`). Your organization role may restrict full employee directory access.
+              Date of Joining fields were not returned by Zoho People (P_EmployeeView). Your organization role may restrict full employee directory access.
             </div>
           ) : (newHires.recent || []).length === 0 ? (
             <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)' }}>
@@ -165,7 +165,7 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
               Performance — Goals &amp; KRAs
             </h2>
             <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--on-surface-variant)' }}>
-              Synced from Zoho People Performance v3 APIs (`ZOHOPEOPLE.performance.READ`)
+              Synced from Zoho People Performance v3 APIs (<code className="mono">ZOHOPEOPLE.performance.READ</code>)
             </p>
           </div>
           {performance.status === 'scope_required' && onOpenOAuthModal && (

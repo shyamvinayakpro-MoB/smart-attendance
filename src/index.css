@@ -976,6 +976,10 @@ tr.clickable-row.selected { background: var(--surface-low); }
   padding: 10px 12px;
   border-radius: 8px;
   font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   overflow-x: auto;
 }
 
