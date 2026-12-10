@@ -93,10 +93,36 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
   }
 
   async function handleExchangeGrant() {
-    if (clientId.includes('@')) {
+    const cleanClientId = clientId.trim();
+    const cleanSecret = clientSecret.trim();
+    const cleanGrant = grantToken.trim();
+    if (!cleanClientId) {
+      setFeedback({
+        type: 'error',
+        text: 'Enter your Zoho Client ID (starts with "1000.") first.',
+      });
+      return;
+    }
+    if (cleanClientId.includes('@')) {
       setFeedback({
         type: 'error',
         text: 'Client ID cannot be an email address. Paste the "1000.XXXX..." Client ID from Zoho API Console.',
+      });
+      return;
+    }
+    if (!cleanSecret && !config?.hasClientSecret) {
+      setFeedback({
+        type: 'error',
+        text: 'Enter your Zoho Client Secret first.',
+      });
+      return;
+    }
+    if (!cleanGrant) {
+      setFeedback({
+        type: 'error',
+        text: refreshToken.trim()
+          ? 'You entered a Refresh Token above — click "Save & Sync" below to connect directly, or paste a Self-Client Grant Token here.'
+          : 'Paste the Self-Client Grant Token from Zoho API Console (Generate Code tab).',
       });
       return;
     }
@@ -108,10 +134,10 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           dc,
-          clientId,
-          clientSecret,
-          grantToken,
-          employeeEmail,
+          clientId: cleanClientId,
+          clientSecret: cleanSecret,
+          grantToken: cleanGrant,
+          employeeEmail: employeeEmail.trim(),
         }),
       });
       const json = await res.json();
@@ -134,6 +160,13 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
   }
 
   async function handleOAuthStart() {
+    if (!clientId.trim()) {
+      setFeedback({
+        type: 'error',
+        text: 'Enter your Zoho Client ID (starts with "1000.") first.',
+      });
+      return;
+    }
     if (clientId.includes('@')) {
       setFeedback({
         type: 'error',
@@ -321,11 +354,11 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
                 <label htmlFor="zoho-grant-token">
                   Self-Client Grant Token (use this if your Zoho app is a <strong>Self Client</strong> — from the Generate Code tab)
                 </label>
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   <input
                     id="zoho-grant-token"
-                    className="input"
-                    style={{ flex: 1 }}
+                    className="input mono"
+                    style={{ flex: '1 1 200px', minWidth: 0 }}
                     type="password"
                     placeholder="1000.xxxx.xxxx"
                     value={grantToken}
@@ -334,10 +367,11 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
                   <button
                     type="button"
                     className="btn btn-primary"
+                    style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
                     onClick={handleExchangeGrant}
-                    disabled={busy || !grantToken.trim() || !clientId.trim()}
+                    disabled={busy}
                   >
-                    Exchange &amp; Go Live
+                    {busy ? 'Exchanging…' : 'Exchange & Go Live'}
                   </button>
                 </div>
                 <span style={{ fontSize: 11.5, color: 'var(--on-surface-variant)' }}>
@@ -443,7 +477,7 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
                   type="button"
                   className="btn btn-primary"
                   onClick={handleOAuthStart}
-                  disabled={busy || !clientId}
+                  disabled={busy}
                 >
                   Authorize via OAuth
                 </button>
