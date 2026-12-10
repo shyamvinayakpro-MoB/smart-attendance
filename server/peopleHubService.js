@@ -447,7 +447,7 @@ function pickField(rec, exactKeys = [], regexes = []) {
   return '';
 }
 
-export function normalizeDepartments(departmentRecords = []) {
+export function normalizeDepartments(departmentRecords = [], fallbackProfiles = []) {
   const seen = new Set();
   const list = [];
 
@@ -457,11 +457,27 @@ export function normalizeDepartments(departmentRecords = []) {
     const rec = unwrapZohoRecord(item);
     if (!rec || typeof rec !== 'object') continue;
 
-    const name = pickField(
+    let name = pickField(
       rec,
       ['Department', 'Department Name', 'Department name', 'DepartmentName', 'Department_Name', 'Dept Name', 'Name'],
       [/^depart?ment(\s*_?name)?$/i, /^dept(\s*_?name)?$/i, /^name$/i]
     );
+    if (!name) {
+      // Fallback: pick first non-system string field in case org renamed Department display column
+      for (const [k, v] of Object.entries(rec)) {
+        if (
+          v &&
+          typeof v !== 'object' &&
+          !/(id|time|modified|created|owner|added|status|head|lead|parent|code|mail|alias|email)/i.test(k)
+        ) {
+          const candidate = String(v).trim();
+          if (candidate) {
+            name = candidate;
+            break;
+          }
+        }
+      }
+    }
     if (!name) continue;
     const key = name.toLowerCase();
     if (seen.has(key)) continue;
@@ -498,6 +514,23 @@ export function normalizeDepartments(departmentRecords = []) {
     });
   }
 
+  // Fallback from authenticated employee directory records if bulk department view returned nothing
+  if (list.length === 0 && Array.isArray(fallbackProfiles)) {
+    for (let i = 0; i < fallbackProfiles.length; i += 1) {
+      const dept = String(fallbackProfiles[i]?.department || '').trim();
+      if (!dept || seen.has(dept.toLowerCase())) continue;
+      seen.add(dept.toLowerCase());
+      list.push({
+        id: `emp-dept-${i}`,
+        name: dept,
+        head: '',
+        parentDepartment: '',
+        code: '',
+        mailAlias: '',
+      });
+    }
+  }
+
   list.sort((a, b) => a.name.localeCompare(b.name));
   return {
     count: list.length,
@@ -519,7 +552,7 @@ export function buildPeopleHub({
   return {
     todayIso,
     profiles: dirNormalized.profiles,
-    departments: normalizeDepartments(departmentRecords),
+    departments: normalizeDepartments(departmentRecords, dirNormalized.profiles),
     holidays: normalizeHolidaysList(holidays, todayIso),
     leaveTracker: normalizeLeaveTracker({ leaveEntries, leaveBalances, todayIso }),
     birthdays: dirNormalized.birthdays,

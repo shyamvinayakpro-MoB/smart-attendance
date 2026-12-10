@@ -39,15 +39,16 @@ function loadPersistedSnapshot() {
 }
 
 const persisted = loadPersistedSnapshot();
+const hasCurrentHubShape = Boolean(persisted?.snapshot?.peopleHub?.departments);
 const syncState = {
   isSyncing: false,
-  lastSyncedAt: persisted?.lastSyncedAt || null,
+  lastSyncedAt: hasCurrentHubShape ? (persisted?.lastSyncedAt || null) : null,
   nextSyncAt: null,
   lastError: null,
-  source: persisted?.snapshot ? 'live' : 'unconfigured',
+  source: hasCurrentHubShape ? 'live' : 'unconfigured',
   syncCount: 0,
   syncHistory: [],
-  snapshot: persisted?.snapshot || null,
+  snapshot: hasCurrentHubShape ? persisted.snapshot : null,
 };
 
 function getTodayIso() {

@@ -621,27 +621,43 @@ export async function fetchEmployeesDirectory() {
 export async function fetchDepartments() {
   for (const spec of [
     { endpoint: '/people/api/forms/P_DepartmentView/records', startIndex: 0 },
+    { endpoint: '/people/api/forms/P_DepartmentView/records', startIndex: null },
     { endpoint: '/people/api/forms/department/getRecords', startIndex: 1 },
+    { endpoint: '/people/api/forms/department/getRecords', startIndex: null },
     { endpoint: '/people/api/forms/P_Department/getRecords', startIndex: 1 },
   ]) {
     try {
       const allRecords = [];
-      for (let offset = 0; offset < 400; offset += 200) {
-        const sIndex = spec.startIndex + offset;
-        const sep = spec.endpoint.includes('?') ? '&' : '?';
-        const payload = await zohoFetch(`${spec.endpoint}${sep}sIndex=${sIndex}&limit=200`);
+      const pages = spec.startIndex === null ? [null] : [0, 200];
+      for (const offset of pages) {
+        let url = spec.endpoint;
+        if (offset !== null) {
+          const sIndex = spec.startIndex + offset;
+          const sep = url.includes('?') ? '&' : '?';
+          url = `${url}${sep}sIndex=${sIndex}&limit=200`;
+        }
+        const payload = await zohoFetch(url);
         if (payload?.response?.status === 1) {
           throw new Error(payload?.response?.errors?.message || 'Zoho department query rejected');
         }
+        const rawRes = payload?.response?.result ?? payload?.data;
         const batch = Array.isArray(payload)
           ? payload
-          : Array.isArray(payload?.response?.result)
-            ? payload.response.result
-            : [];
+          : Array.isArray(rawRes)
+            ? rawRes
+            : rawRes && typeof rawRes === 'object'
+              ? Object.values(rawRes)
+              : [];
         allRecords.push(...batch);
-        if (batch.length < 200) break;
+        if (offset === null || batch.length < 200) break;
       }
       if (allRecords.length > 0) {
+        const firstRec = Array.isArray(Object.values(allRecords[0] || {})[0])
+          ? Object.values(allRecords[0])[0][0]
+          : allRecords[0];
+        console.log(
+          `[zohoClient] fetchDepartments (${spec.endpoint}) count=${allRecords.length} keys=${Object.keys(firstRec || {}).join(',')}`
+        );
         return allRecords;
       }
     } catch (err) {
