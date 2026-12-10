@@ -118,3 +118,37 @@ test('buildPeopleHub flags scope_required cleanly when Zoho performance scope is
   assert.equal(hub.performance.status, 'scope_required');
   assert.equal(hub.performance.goals.length, 0);
 });
+
+test('buildPeopleHub normalizes Zoho Home Dashboard announcements and widget birthdays', () => {
+  const hub = buildPeopleHub({
+    todayIso: '2026-12-10',
+    dashboardHome: {
+      announcements: [
+        {
+          id: 'A1',
+          subject: 'Year-End Shutdown',
+          message: '<p>Office closed <b>Dec 25</b>.<br/>Happy Holidays!</p>',
+          postedDate: '09/12/2026',
+          isSticky: true,
+        },
+      ],
+      widgetBirthdays: [
+        {
+          EmployeeID: 'EMP999',
+          Name: 'Jamie Cruz',
+          Department: 'Mobile Apps',
+          DOB: '12/12/1996',
+        },
+      ],
+    },
+  });
+
+  assert.equal(hub.announcements.status, 'connected');
+  assert.equal(hub.announcements.announcements.length, 1);
+  assert.equal(hub.announcements.announcements[0].subject, 'Year-End Shutdown');
+  assert.equal(hub.announcements.announcements[0].isSticky, true);
+  assert.ok(!hub.announcements.announcements[0].message.includes('<p>'));
+  assert.equal(hub.birthdays.upcoming.length, 1);
+  assert.equal(hub.birthdays.upcoming[0].name, 'Jamie Cruz');
+  assert.equal(hub.birthdays.upcoming[0].daysUntil, 2);
+});

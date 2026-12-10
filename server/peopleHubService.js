@@ -539,6 +539,68 @@ export function normalizeDepartments(departmentRecords = [], fallbackProfiles = 
   };
 }
 
+function stripHtmlTags(raw = '') {
+  return String(raw || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n/g, '\n')
+    .trim();
+}
+
+export function normalizeDashboardHome(dashboardHome = null) {
+  if (!dashboardHome) {
+    return {
+      status: 'empty',
+      errorMessage: null,
+      announcements: [],
+    };
+  }
+  const rawList = Array.isArray(dashboardHome.announcements) ? dashboardHome.announcements : [];
+  const announcements = rawList
+    .map((item, i) => {
+      const rec = unwrapZohoRecord(item);
+      if (!rec || rec.errorcode !== undefined || rec['Response status'] !== undefined) return null;
+      const subject = String(
+        rec?.subject || rec?.Subject || rec?.Title || rec?.title || 'Announcement'
+      ).trim();
+      const message = stripHtmlTags(
+        rec?.message || rec?.Message || rec?.description || rec?.Description || ''
+      );
+      return {
+        id: String(rec?.id || rec?.Id || rec?.announcementId || rec?.Zoho_ID || `ann-${i}`),
+        subject,
+        message,
+        postedBy: String(
+          rec?.postedBy || rec?.['Posted By'] || rec?.ModifiedBy || rec?.OwnerName || ''
+        ).trim(),
+        postedDate:
+          parseFlexibleDateIso(
+            rec?.postedDate || rec?.AddedTime || rec?.createdDate || rec?.Date
+          ) || '',
+        isSticky: Boolean(rec?.isSticky === true || String(rec?.isSticky).toLowerCase() === 'true'),
+      };
+    })
+    .filter(Boolean);
+
+  const status = dashboardHome.permissionDenied
+    ? 'scope_required'
+    : announcements.length > 0
+      ? 'connected'
+      : 'empty';
+
+  return {
+    status,
+    errorMessage: dashboardHome.errorMessage || null,
+    announcements,
+  };
+}
+
 export function buildPeopleHub({
   todayIso,
   holidays = [],
@@ -547,9 +609,30 @@ export function buildPeopleHub({
   directoryRecords = [],
   departmentRecords = [],
   performanceResult = null,
+  dashboardHome = null,
   primaryDepartment = '',
 }) {
-  const dirNormalized = normalizeDirectoryPeople({ directoryRecords, todayIso });
+  const widgetDirRecords = Array.isArray(dashboardHome?.widgetBirthdays)
+    ? dashboardHome.widgetBirthdays.map((b, idx) => ({
+        empId: String(b?.empId || b?.EmployeeID || b?.Zoho_ID || `bday-${idx}`),
+        email: String(b?.email || b?.EmailID || '').toLowerCase(),
+        name: String(
+          b?.name ||
+            b?.Name ||
+            b?.EmployeeName ||
+            `${b?.FirstName || ''} ${b?.LastName || ''}`.trim()
+        ).trim(),
+        department: String(b?.department || b?.Department || ''),
+        designation: String(b?.designation || b?.Designation || ''),
+        dateOfBirth: String(
+          b?.dob || b?.DOB || b?.DateOfBirth || b?.['Birth Date'] || b?.Date_of_birth || ''
+        ),
+        employeeStatus: 'Active',
+      }))
+    : [];
+
+  const mergedDir = [...(directoryRecords || []), ...widgetDirRecords.filter((w) => w.name)];
+  const dirNormalized = normalizeDirectoryPeople({ directoryRecords: mergedDir, todayIso });
   const deptName = primaryDepartment || dirNormalized.profiles?.[0]?.department || '';
   const teamMembers = deptName
     ? dirNormalized.profiles.filter(
@@ -570,5 +653,6 @@ export function buildPeopleHub({
     birthdays: dirNormalized.birthdays,
     newHires: dirNormalized.newHires,
     performance: normalizePerformance(performanceResult),
+    announcements: normalizeDashboardHome(dashboardHome),
   };
 }

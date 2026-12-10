@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Building2, Cake, KeyRound, Layers, Target, UserPlus, Users } from 'lucide-react';
+import { Building2, Cake, KeyRound, Layers, Megaphone, Target, UserPlus, Users } from 'lucide-react';
 import UserAvatar from './UserAvatar.jsx';
 
 export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
@@ -26,6 +26,11 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
     errorMessage: null,
     goals: [],
     kras: [],
+  };
+  const announcements = peopleHub?.announcements || {
+    status: 'empty',
+    errorMessage: null,
+    announcements: [],
   };
 
   const nearbyBirthdays = [
@@ -423,6 +428,66 @@ export default function TeamPerformanceScreen({ peopleHub, onOpenOAuthModal }) {
           )}
         </section>
       </div>
+
+      {/* Zoho Home Dashboard Announcements */}
+      <section className="card">
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
+              <Megaphone size={16} color="var(--primary)" />
+              Zoho Dashboard Announcements
+            </h2>
+            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--on-surface-variant)' }}>
+              Company announcements &amp; home feed notices (<code className="mono">ZOHOPEOPLE.dashboard.ALL</code>)
+            </p>
+          </div>
+          {announcements.status === 'scope_required' && onOpenOAuthModal && (
+            <button type="button" className="btn btn-secondary" onClick={onOpenOAuthModal}>
+              <KeyRound size={14} />
+              Update OAuth Scopes
+            </button>
+          )}
+        </div>
+
+        {announcements.status === 'scope_required' ? (
+          <div className="alert-banner error" style={{ marginBottom: 0 }}>
+            <span>
+              <strong>Scope Needed:</strong> {announcements.errorMessage || 'Authorize ZOHOPEOPLE.dashboard.ALL to sync Home Dashboard Announcements.'}
+            </span>
+          </div>
+        ) : (announcements.announcements || []).length === 0 ? (
+          <div style={{ padding: 16, borderRadius: 10, background: 'var(--surface-low)', border: '1px solid var(--outline-variant)', fontSize: 13, color: 'var(--on-surface-variant)' }}>
+            No active announcements returned from Zoho People Home Dashboard.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {announcements.announcements.map((a) => (
+              <div
+                key={a.id}
+                style={{
+                  padding: 12,
+                  borderRadius: 10,
+                  background: 'var(--surface-low)',
+                  border: '1px solid var(--outline-variant)',
+                }}
+              >
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <strong style={{ fontSize: 13.5 }}>{a.subject}</strong>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    {a.isSticky && <span className="status-pill leave">Pinned</span>}
+                    {a.postedDate && <span className="mono" style={{ fontSize: 11.5, color: 'var(--on-surface-variant)' }}>{a.postedDate}</span>}
+                  </div>
+                </div>
+                {a.message && (
+                  <div style={{ fontSize: 12.5, color: 'var(--on-surface-variant)', marginTop: 6, lineHeight: 1.5, whiteSpace: 'pre-line' }}>
+                    {a.message}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Performance: Goals & KRAs */}
       <section className="card">

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { getConfig, updateConfig } from './configStore.js';
 import {
   fetchAttendanceEntries,
+  fetchDashboardHomeDetails,
   fetchDepartmentMembers,
   fetchDepartments,
   fetchEmployeesDirectory,
@@ -216,7 +217,7 @@ export async function runSyncNow(trigger = 'auto') {
       (primaryEmp?.empId ? employeeDirectory.get(primaryEmp.empId) : null) ||
       null;
 
-    const [leaveBalances, performanceResult, fallbackUserHolidays, deptMembers] = await Promise.all([
+    const [leaveBalances, performanceResult, fallbackUserHolidays, deptMembers, dashboardHome] = await Promise.all([
       fetchLeaveBalanceAndTypes({
         erecno: primaryDirEntry?.erecno,
         userId: primaryEmp?.empId,
@@ -235,6 +236,7 @@ export async function runSyncNow(trigger = 'auto') {
           }).catch(() => [])
         : Promise.resolve([]),
       fetchDepartmentMembers(primaryDirEntry?.department || primaryEmp?.department).catch(() => []),
+      fetchDashboardHomeDetails().catch(() => null),
     ]);
 
     const resolvedYearHolidays =
@@ -257,6 +259,7 @@ export async function runSyncNow(trigger = 'auto') {
       directoryRecords: mergedDirectoryRecords,
       departmentRecords,
       performanceResult,
+      dashboardHome,
       primaryDepartment: primaryDirEntry?.department || primaryEmp?.department || '',
     });
 

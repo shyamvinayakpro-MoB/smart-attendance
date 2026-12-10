@@ -281,7 +281,7 @@ export default function ZohoConnectModal({ isOpen, config, onClose, onSaved }) {
               </code>) and use scopes:
             </p>
             <pre className="code-box mono">
-              ZOHOPEOPLE.attendance.READ,ZOHOPEOPLE.leave.READ,ZOHOPEOPLE.forms.READ,ZOHOPEOPLE.performance.READ,AaaServer.profile.READ
+              ZOHOPEOPLE.attendance.READ,ZOHOPEOPLE.leave.READ,ZOHOPEOPLE.forms.READ,ZOHOPEOPLE.performance.READ,ZOHOPEOPLE.dashboard.ALL,AaaServer.profile.READ
             </pre>
 
             <div className="form-grid" style={{ marginTop: 14 }}>
