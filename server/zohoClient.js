@@ -13,6 +13,7 @@ let cachedToken = {
   accessToken: null,
   expiresAt: 0,
   dc: null,
+  refreshedAt: 0,
 };
 let inFlightTokenPromise = null;
 let refreshCooldownUntil = 0;
@@ -175,10 +176,10 @@ export async function getAccessToken(forceRefresh = false) {
   }
 
   if (
-    !forceRefresh &&
     cachedToken.accessToken &&
     cachedToken.dc === cfg.dc &&
-    Date.now() < cachedToken.expiresAt
+    Date.now() < cachedToken.expiresAt &&
+    (!forceRefresh || Date.now() - (cachedToken.refreshedAt || 0) < 30 * 1000)
   ) {
     return cachedToken.accessToken;
   }
@@ -250,6 +251,7 @@ export async function getAccessToken(forceRefresh = false) {
         accessToken: data.access_token,
         expiresAt,
         dc: cfg.dc,
+        refreshedAt: Date.now(),
       };
       const patch = {
         accessToken: data.access_token,
@@ -285,6 +287,14 @@ async function zohoFetch(pathAndQuery, { method = 'GET', retryOnAuth = true } = 
   });
 
   if (res.status === 401 && retryOnAuth) {
+    const errTxt = await res.text();
+    const isScopeMismatch =
+      errTxt.includes('7218') ||
+      errTxt.toLowerCase().includes('invalid oauth scope') ||
+      errTxt.toLowerCase().includes('oauth_scope');
+    if (isScopeMismatch) {
+      throw new Error(`Zoho API error (401): ${errTxt}`);
+    }
     const freshToken = await getAccessToken(true);
     const retryRes = await fetch(`${people}${pathAndQuery}`, {
       method,
@@ -763,6 +773,14 @@ export async function fetchDepartments() {
       }
     } catch (err) {
       console.warn(`[zohoClient] fetchDepartments (${spec.endpoint} sIndex=${spec.startIndex}) skipped:`, err.message);
+      if (
+        err.message.includes('7218') ||
+        err.message.toLowerCase().includes('invalid oauth scope') ||
+        err.message.toLowerCase().includes('cooling down') ||
+        err.message.toLowerCase().includes('access denied')
+      ) {
+        break;
+      }
     }
   }
 
