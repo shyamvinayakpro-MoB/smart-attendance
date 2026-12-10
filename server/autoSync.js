@@ -4,6 +4,7 @@ import { getConfig, updateConfig } from './configStore.js';
 import {
   fetchAttendanceEntries,
   fetchDashboardHomeDetails,
+  fetchDepartmentById,
   fetchDepartmentMembers,
   fetchDepartments,
   fetchEmployeesDirectory,
@@ -239,6 +240,14 @@ export async function runSyncNow(trigger = 'auto') {
       fetchDashboardHomeDetails().catch(() => null),
     ]);
 
+    const fallbackDeptId = deptMembers.find((m) => m.departmentId)?.departmentId || primaryDirEntry?.departmentId;
+    const resolvedDepartmentRecords =
+      departmentRecords.length > 0
+        ? departmentRecords
+        : fallbackDeptId
+          ? await fetchDepartmentById(fallbackDeptId).catch(() => [])
+          : [];
+
     const resolvedYearHolidays =
       yearHolidayEntries.length > 0
         ? yearHolidayEntries
@@ -257,7 +266,7 @@ export async function runSyncNow(trigger = 'auto') {
       leaveEntries: yearLeaveEntries.length > 0 ? yearLeaveEntries : leaveEntries,
       leaveBalances,
       directoryRecords: mergedDirectoryRecords,
-      departmentRecords,
+      departmentRecords: resolvedDepartmentRecords,
       performanceResult,
       dashboardHome,
       primaryDepartment: primaryDirEntry?.department || primaryEmp?.department || '',

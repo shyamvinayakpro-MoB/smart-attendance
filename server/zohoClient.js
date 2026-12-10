@@ -547,6 +547,7 @@ function mapZohoEmployeeRecord(item, dc, singleFallbackEmail = '') {
   const lastName = rec?.LastName || rec?.['Last Name'] || '';
   const fullName = `${firstName} ${lastName}`.trim() || rec?.FullName || email || empId;
   const department = rec?.Department || '';
+  const departmentId = String(rec?.['Department.ID'] || '').trim();
   const subDepartment = rec?.['Sub-department'] || rec?.Sub_department || '';
   const designation = rec?.Designation || '';
   const location = rec?.Location || rec?.LocationName || '';
@@ -592,6 +593,7 @@ function mapZohoEmployeeRecord(item, dc, singleFallbackEmail = '') {
     email,
     name: fullName,
     department,
+    departmentId,
     subDepartment,
     designation,
     location,
@@ -689,15 +691,37 @@ export async function fetchDepartmentMembers(departmentName) {
 }
 
 /**
- * Fetches organization departments from Zoho People (P_DepartmentView with department/P_Department getRecords fallbacks).
+ * Fetches organization departments from Zoho People using dynamic view discovery,
+ * bulk getRecords fallbacks, and optional Department ID detail lookup.
  */
 export async function fetchDepartments() {
-  for (const spec of [
-    { endpoint: '/people/api/forms/P_DepartmentView/records', startIndex: 0 },
-    { endpoint: '/people/api/forms/department/getRecords', startIndex: 1 },
-    { endpoint: '/people/api/forms/department/getRecords', startIndex: null },
-    { endpoint: '/people/api/forms/P_Department/getRecords', startIndex: 1 },
-  ]) {
+  const discoveredViews = new Set(['P_DepartmentView']);
+  try {
+    const viewsPayload = await zohoFetch('/people/api/forms/department/views');
+    const viewList = Array.isArray(viewsPayload?.response?.result)
+      ? viewsPayload.response.result
+      : [];
+    for (const v of viewList) {
+      if (v?.viewName) discoveredViews.add(v.viewName);
+    }
+    console.log('[zohoClient] department/views:', Array.from(discoveredViews).join(','));
+  } catch (err) {
+    console.warn('[zohoClient] department/views skipped:', err.message);
+  }
+
+  const candidateSpecs = [];
+  for (const viewName of discoveredViews) {
+    candidateSpecs.push({ endpoint: `/people/api/forms/${viewName}/records`, startIndex: 1, limitParam: 'limit' });
+    candidateSpecs.push({ endpoint: `/people/api/forms/${viewName}/records`, startIndex: 0, limitParam: 'limit' });
+    candidateSpecs.push({ endpoint: `/people/api/forms/${viewName}/records`, startIndex: null, limitParam: null });
+  }
+  candidateSpecs.push(
+    { endpoint: '/people/api/forms/department/getRecords', startIndex: 1, limitParam: null },
+    { endpoint: '/api/forms/department/getRecords', startIndex: 1, limitParam: 'limit' },
+    { endpoint: '/people/api/forms/department/getRecords', startIndex: 1, limitParam: 'rec_limit' }
+  );
+
+  for (const spec of candidateSpecs) {
     try {
       const allRecords = [];
       const pages = spec.startIndex === null ? [null] : [0, 200];
@@ -706,7 +730,9 @@ export async function fetchDepartments() {
         if (offset !== null) {
           const sIndex = spec.startIndex + offset;
           const sep = url.includes('?') ? '&' : '?';
-          url = `${url}${sep}sIndex=${sIndex}&limit=200`;
+          url = spec.limitParam
+            ? `${url}${sep}sIndex=${sIndex}&${spec.limitParam}=200`
+            : `${url}${sep}sIndex=${sIndex}`;
         }
         const payload = await zohoFetch(url);
         if (payload?.response?.status === 1) {
@@ -731,13 +757,37 @@ export async function fetchDepartments() {
           ? Object.values(allRecords[0])[0][0]
           : allRecords[0];
         console.log(
-          `[zohoClient] fetchDepartments (${spec.endpoint}) count=${allRecords.length} keys=${Object.keys(firstRec || {}).join(',')}`
+          `[zohoClient] fetchDepartments (${spec.endpoint} sIndex=${spec.startIndex}) count=${allRecords.length} keys=${Object.keys(firstRec || {}).join(',')}`
         );
         return allRecords;
       }
     } catch (err) {
-      console.warn(`[zohoClient] fetchDepartments (${spec.endpoint}) skipped:`, err.message);
+      console.warn(`[zohoClient] fetchDepartments (${spec.endpoint} sIndex=${spec.startIndex}) skipped:`, err.message);
     }
+  }
+
+  return [];
+}
+
+/**
+ * Fetches full details for a single Zoho Department record ID.
+ */
+export async function fetchDepartmentById(recordId) {
+  if (!recordId) return [];
+  try {
+    const byId = await zohoFetch(
+      `/people/api/forms/department/getRecordByID?recordId=${encodeURIComponent(recordId)}`
+    );
+    const res = byId?.response?.result;
+    if (Array.isArray(res) && res.length > 0) {
+      console.log('[zohoClient] department/getRecordByID count=', res.length);
+      return res;
+    }
+    if (res && typeof res === 'object') {
+      return [res];
+    }
+  } catch (err) {
+    console.warn('[zohoClient] department/getRecordByID skipped:', err.message);
   }
   return [];
 }
